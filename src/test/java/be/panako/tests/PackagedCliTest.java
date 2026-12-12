@@ -1,5 +1,8 @@
 package be.panako.tests;
 
+import be.panako.strategy.panako.PanakoFingerprint;
+import com.google.gson.JsonObject;
+import com.google.gson.JsonParser;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -11,12 +14,15 @@ import javax.sound.sampled.AudioInputStream;
 import javax.sound.sampled.AudioSystem;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.List;
 import java.util.Random;
 import java.util.concurrent.TimeUnit;
+import java.util.zip.InflaterInputStream;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,6 +85,7 @@ class PackagedCliTest {
         assertTrue(run("mon").contains("panako monitor audio_file..."));
         assertTrue(run("sto", "-h").contains("panako store [audiofilelist.txt"));
         assertTrue(run("print", "--help").contains("-ep"));
+        assertTrue(run("toJson", "--help").contains("--base64"));
         String assignment = "AUDIO_DURATION_COMMAND=ffprobe -show_entries format=duration";
         assertTrue(run(assignment).contains(assignment));
         assertFalse(run("config").lines().anyMatch(assignment::equals));
@@ -103,6 +110,64 @@ class PackagedCliTest {
         assertEquals(13, fields.length, output);
         assertEquals(path, fields[2]);
         return fields;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OLAF", "PANAKO"})
+    void jsonExportRoundTripsWithoutStorage(String name) throws Exception {
+        String strategy = "STRATEGY=" + name;
+        byte[] pcm = new byte[8 * 32000];
+        new Random(1357).nextBytes(pcm);
+        String input = wave("曲 \"quote\" \\ tab\tline\n314.wav", pcm, 0, pcm.length);
+        String silence = wave("silent.wav", new byte[96000], 0, 96000);
+        JsonObject single = JsonParser.parseString(run(strategy, "toJson", input)).getAsJsonObject();
+        assertEquals(input, single.get("path").getAsString());
+        if (name.equals("PANAKO")) assertPanakoHashes(single);
+        JsonObject fp = single.getAsJsonArray("fingerprints").get(0).getAsJsonObject();
+        for (String key : List.of("t1", "f1", "m1", "t2", "f2", "m2", "t3", "f3", "m3", "hash")) {
+            assertTrue(fp.get(key).getAsJsonPrimitive().isNumber(), key);
+        }
+        assertTrue(fp.get("t3").getAsInt() > fp.get("t1").getAsInt());
+        if (name.equals("OLAF")) {
+            JsonObject point = single.getAsJsonArray("eventPoints").get(0).getAsJsonObject();
+            assertTrue(point.get("frequencyHz").getAsDouble() > 0);
+            assertTrue(point.get("timeSeconds").getAsDouble() >= 0);
+        }
+
+        String json = run(strategy, "toJson", input, silence);
+        var batch = JsonParser.parseString(json).getAsJsonArray();
+        assertEquals(2, batch.size());
+        assertEquals(input, batch.get(0).getAsJsonObject().get("path").getAsString());
+        if (name.equals("OLAF")) assertEquals(single, batch.get(0));
+        else assertPanakoHashes(batch.get(0).getAsJsonObject());
+        assertEquals(silence, batch.get(1).getAsJsonObject().get("path").getAsString());
+        assertEquals(0, batch.get(1).getAsJsonObject().getAsJsonArray("fingerprints").size());
+        String flag = name.equals("OLAF") ? "--base64" : "-b64";
+        byte[] compressed = Base64.getDecoder().decode(run(strategy, "toJson", flag, input, silence));
+        try (var stream = new InflaterInputStream(new ByteArrayInputStream(compressed))) {
+            String decoded = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
+            var records = JsonParser.parseString(decoded).getAsJsonArray();
+            assertEquals(2, records.size());
+            assertEquals(input, records.get(0).getAsJsonObject().get("path").getAsString());
+            assertEquals(batch.get(1), records.get(1));
+            if (name.equals("OLAF")) assertEquals(json, decoded);
+            else assertPanakoHashes(records.get(0).getAsJsonObject());
+        }
+        assertFalse(Files.exists(home.resolve(".panako/dbs")));
+    }
+
+    // Independent Panako extractions can differ on Linux. Verify each hash from its own points.
+    private static void assertPanakoHashes(JsonObject record) {
+        var fingerprints = record.getAsJsonArray("fingerprints");
+        assertTrue(fingerprints.size() > 0);
+        for (var element : fingerprints) {
+            JsonObject fp = element.getAsJsonObject();
+            PanakoFingerprint fingerprint = new PanakoFingerprint(
+                    fp.get("t1").getAsInt(), fp.get("f1").getAsInt(), fp.get("m1").getAsFloat(),
+                    fp.get("t2").getAsInt(), fp.get("f2").getAsInt(), fp.get("m2").getAsFloat(),
+                    fp.get("t3").getAsInt(), fp.get("f3").getAsInt(), fp.get("m3").getAsFloat());
+            assertEquals(fingerprint.hash(), fp.get("hash").getAsLong());
+        }
     }
 
     @Test
@@ -179,6 +244,22 @@ class PackagedCliTest {
         assertTrue(Double.parseDouble(match[9]) > 0);
         Path cache = home.resolve(".panako/dbs/" + name.toLowerCase(java.util.Locale.ROOT) + "_cache");
         assertTrue(Files.exists(cache.resolve("314.tdb")));
+        var exported = JsonParser.parseString(run(strategy, "toJson", ref)).getAsJsonObject();
+        assertEquals(ref, exported.get("path").getAsString());
+        var prints = exported.getAsJsonArray("fingerprints");
+        if (name.equals("PANAKO")) {
+            assertPanakoHashes(exported);
+        } else {
+            List<String> storedPrints = Files.readAllLines(cache.resolve("314.tdb"));
+            assertEquals(storedPrints.size(), prints.size());
+            for (int i = 0; i < storedPrints.size(); i++) {
+                String[] fields = storedPrints.get(i).split(" ");
+                JsonObject print = prints.get(i).getAsJsonObject();
+                assertTrue(print.get("t3").getAsInt() > print.get("t1").getAsInt());
+                assertEquals(Long.parseLong(fields[0]), print.get("hash").getAsLong());
+                assertEquals(Integer.parseInt(fields[2]), print.get("t1").getAsInt());
+            }
+        }
         String windows = run(strategy, "MONITOR_STEP_SIZE=12", "monitor", excerpt);
         assertEquals(2, windows.split("\\R").length, windows);
         assertTrue(windows.contains(" ; 314 ; "), windows);

@@ -39,6 +39,7 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.Writer;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
@@ -49,6 +50,8 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.logging.Logger;
+
+import com.google.gson.stream.JsonWriter;
 
 import be.panako.strategy.QueryResult;
 import be.panako.strategy.QueryResultHandler;
@@ -67,7 +70,7 @@ public class PanakoStrategy extends Strategy {
 
 	private final int latency;
 
-	private final PanakoStorage db;
+	private PanakoStorage db;
 
 	/**
 	 * Create a new instance
@@ -85,6 +88,10 @@ public class PanakoStrategy extends Strategy {
 		}else{
 			latency=0;
 		}
+	}
+
+	private synchronized PanakoStorage getStorage() {
+		if (this.db != null) return this.db;
 
 		PanakoStorage db;
 		if (Config.get(Key.PANAKO_STORAGE).equalsIgnoreCase("LMDB")) {
@@ -101,9 +108,6 @@ public class PanakoStrategy extends Strategy {
 			LOG.info("Using " + db.getClass().getSimpleName() + " as storage.");
 		}
 		this.db = db;
-	}
-
-	private PanakoStorage getStorage(){
 		return db;
 	}
 	
@@ -234,6 +238,23 @@ public class PanakoStrategy extends Strategy {
 			return eventPointProcessor.getFingerprints();
 		}
 
+	}
+
+	@Override
+	public void writeJson(String path, Writer output) throws IOException {
+		List<PanakoFingerprint> prints = toFingerprints(path, 0, MAX_TIME, false);
+		JsonWriter json = new JsonWriter(output);
+		json.beginObject().name("path").value(path);
+		json.name("fingerprints").beginArray();
+		for (PanakoFingerprint fp : prints) {
+			json.beginObject();
+			json.name("t1").value(fp.t1).name("f1").value(fp.f1).name("m1").value(fp.m1);
+			json.name("t2").value(fp.t2).name("f2").value(fp.f2).name("m2").value(fp.m2);
+			json.name("t3").value(fp.t3).name("f3").value(fp.f3).name("m3").value(fp.m3);
+			json.name("hash").value(fp.hash());
+			json.endObject();
+		}
+		json.endArray().endObject();
 	}
 
 	private float blocksToSeconds(int t) {
