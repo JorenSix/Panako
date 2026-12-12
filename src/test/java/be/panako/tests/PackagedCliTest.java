@@ -116,6 +116,23 @@ class PackagedCliTest {
     }
 
     @Test
+    void deduplicationExcludesNestedInputAndGroupsIdenticalCopies() throws Exception {
+        Files.createDirectory(home.resolve("nested"));
+        byte[] pcm = new byte[20 * 32000];
+        new Random(1357).nextBytes(pcm);
+        String original = wave("nested/original.wav", pcm, 0, pcm.length);
+        String copy = Files.copy(Path.of(original), home.resolve("copy.wav")).toString();
+
+        String groups = run("deduplication", "--file_hash", original, copy);
+        assertTrue(groups.endsWith(";" + original + ";" + copy), groups);
+        assertEquals(run("resolve", original), run("resolve", copy));
+
+        String result = run("MONITOR_STEP_SIZE=12", "OLAF_CACHE_TO_FILE=FALSE",
+                "OLAF_USE_CACHED_PRINTS=FALSE", "deduplication", original);
+        assertEquals(2, result.lines().filter(line -> line.contains(" ; null ; null ; ")).count(), result);
+    }
+
+    @Test
     void silentInputHasNoSpectrum() throws Exception {
         String silence = wave("314.wav", new byte[96000], 0, 96000);
         for (String strategy : List.of("OLAF", "PANAKO")) {
