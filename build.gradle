@@ -47,10 +47,6 @@ jar {
                 "Add-Opens": "java.base/java.nio java.base/sun.nio.ch",
                 "Enable-Native-Access": "ALL-UNNAMED",
                 "Build-Version": project.version,
-                "Build-By" : System.properties['user.name'],
-                "Build-Date":  new java.text.SimpleDateFormat("yyyy-MM-dd").format(new Date()),
-                'Build-JDK' : "${System.properties['java.version']} (${System.properties['java.vendor']} ${System.properties['java.vm.version']})",
-                'Build-OS'  : "${System.properties['os.name']} ${System.properties['os.arch']} ${System.properties['os.version']}"
         )
     }
 }

@@ -142,23 +142,23 @@ public abstract class Strategy {
 	 *
 	 * @return An instance of the strategy.
 	 */
-	public static Strategy getInstance(){
+	public static synchronized Strategy getInstance(){
 		if(strategy == null){
 			Reflections reflections = new Reflections("be.panako.strategy");
 			Set<Class<? extends Strategy>> modules =   reflections.getSubTypesOf(be.panako.strategy.Strategy.class);
 			String configuredStrategyName = Config.get(Key.STRATEGY);
 			
-			for(Class<? extends Strategy> module : modules) {
-				try {
-					if(configuredStrategyName.equalsIgnoreCase(Strategy.classToName(module))) {
-						strategy = ((Strategy) module.getDeclaredConstructor().newInstance());
+			for (Class<? extends Strategy> module : modules) {
+				if (configuredStrategyName.equalsIgnoreCase(classToName(module))) {
+					try {
+						strategy = module.getDeclaredConstructor().newInstance();
 						break;
+					} catch (ReflectiveOperationException e) {
+						throw new IllegalStateException("Cannot initialize strategy " + configuredStrategyName, e);
 					}
-				} catch (Exception e) {
-					//should not happen, instantiation should not be a problem
-					e.printStackTrace();
 				}
 			}
+			if (strategy == null) throw new IllegalArgumentException("Unknown strategy " + configuredStrategyName);
 		}
 		return strategy;
 	}

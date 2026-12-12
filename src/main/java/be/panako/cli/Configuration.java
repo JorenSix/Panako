@@ -46,7 +46,7 @@ class Configuration extends Application {
 	@Override
 	public void run(String... args) {
 		System.out.println();
-		System.out.println("#Configration currently in use: ");
+		System.out.println("# Configuration currently in use");
 		System.out.println();
 		for(Key key : Key.values()){
 			System.out.println(key.name() + "=" + Config.get(key));

@@ -175,8 +175,11 @@ public class PanakoStrategy extends Strategy {
 	}
 	
 	private List<PanakoFingerprint> toFingerprints(String resource,double startTimeOffset,double numberOfSeconds){
+		return toFingerprints(resource, startTimeOffset, numberOfSeconds, Config.getBoolean(Key.PANAKO_USE_CACHED_PRINTS));
+	}
 
-		if(Config.getBoolean(Key.PANAKO_USE_CACHED_PRINTS)) {
+	private List<PanakoFingerprint> toFingerprints(String resource, double startTimeOffset, double numberOfSeconds, boolean useCache) {
+		if (useCache) {
 			String folder = Config.get(Key.PANAKO_CACHE_FOLDER);
 			folder = FileUtils.expandHomeDir(folder);
 			String tdbPath =  FileUtils.combine(folder,resolve(resource) + ".tdb");
@@ -546,13 +549,13 @@ public class PanakoStrategy extends Strategy {
 
 	@Override
 	public void print(String path, boolean sonicVisualizerOutput, boolean printOnlyEPs) {
-		List<PanakoFingerprint> prints = toFingerprints(path);
-
+		List<PanakoFingerprint> prints = toFingerprints(path, 0, MAX_TIME, false);
+		if (prints.isEmpty()) return;
 		TreeMap<Integer,float[]> timeIndexedSpectralPeaks = new TreeMap<>();
 		for(PanakoFingerprint print : prints) {
 			addToMap(timeIndexedSpectralPeaks,print.t1,print.f1,print.m1);
 			addToMap(timeIndexedSpectralPeaks,print.t2,print.f2,print.m2);
-			addToMap(timeIndexedSpectralPeaks,print.t2,print.f2,print.m3);
+			addToMap(timeIndexedSpectralPeaks,print.t3,print.f3,print.m3);
 		}
 		float[] emptySpectrum = new float[Config.getInt(Key.OLAF_SIZE)/2];
 		StringBuilder sb = new StringBuilder();

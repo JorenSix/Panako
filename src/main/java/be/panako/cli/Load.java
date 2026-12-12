@@ -50,12 +50,12 @@ class Load extends Application {
 
 	@Override
 	public String description() {
-		return "Bulk load sorted fingerprints in an empty! LMDB database";
+		return "Loads cached Olaf fingerprints and metadata into LMDB, skipping indexed identifiers.";
 	}
 
 	@Override
 	public String synopsis() {
-		return "load";
+		return "";
 	}
 
 	@Override
@@ -65,7 +65,7 @@ class Load extends Application {
 
 	@Override
 	public boolean writesToStorage() {
-		return false;
+		return true;
 	}
 
 }

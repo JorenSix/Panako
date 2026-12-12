@@ -45,10 +45,14 @@ class PackagedCliTest {
     @Test
     void versionHelpAndOverrides() throws Exception {
         assertTrue(run("--version").contains("Version: "));
-        assertTrue(run("q", "--help").contains("query"));
+        assertTrue(run("--help").contains("Usage: panako"));
+        assertTrue(run("q", "--help").contains("panako query audio_file..."));
+        assertTrue(run("mon").contains("panako monitor audio_file..."));
+        assertTrue(run("sto", "-h").contains("panako store [audiofilelist.txt"));
+        assertTrue(run("print", "--help").contains("-ep"));
         String assignment = "AUDIO_DURATION_COMMAND=ffprobe -show_entries format=duration";
         assertTrue(run(assignment).contains(assignment));
-        assertFalse(run("config").contains(assignment + System.lineSeparator()));
+        assertFalse(run("config").lines().anyMatch(assignment::equals));
     }
 
     private String wave(String name, byte[] pcm, int offset, int length) throws IOException {
@@ -72,6 +76,24 @@ class PackagedCliTest {
         return fields;
     }
 
+    @Test
+    void sameUsesMemoryEvenWithPanakoConfigured() throws Exception {
+        byte[] pcm = new byte[10 * 32000];
+        new Random(1357).nextBytes(pcm);
+        String ref = wave("314.wav", pcm, 0, pcm.length);
+        String output = run("STRATEGY=PANAKO", "same", ref, ref);
+        assertTrue(output.matches("Percentage of seconds with fingerprint matches: [1-9][0-9]*%"), output);
+        assertFalse(Files.exists(home.resolve(".panako/dbs")));
+    }
+
+    @Test
+    void silentInputHasNoSpectrum() throws Exception {
+        String silence = wave("314.wav", new byte[96000], 0, 96000);
+        for (String strategy : List.of("OLAF", "PANAKO")) {
+            assertEquals("", run("STRATEGY=" + strategy, "print", "-sv", silence));
+        }
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"OLAF", "PANAKO"})
     void storeQueryAndDeleteAcrossProcesses(String name) throws Exception {
@@ -80,7 +102,10 @@ class PackagedCliTest {
         new Random(1357).nextBytes(pcm);
         String ref = wave("314.wav", pcm, 0, pcm.length);
         String excerpt = wave("excerpt with spaces.wav", pcm, 131072, 12 * 32000);
-        run(strategy, "store", ref);
+        String stored = run(strategy, "store", ref);
+        assertEquals(6, stored.split("\\R")[1].split(";").length);
+        assertEquals("314", run(strategy, "resolve", ref));
+        assertTrue(run(strategy, "metadata", ref).startsWith("314 ; "));
         assertTrue(run(strategy, "store", ref).contains("already stored"));
         String[] match = query(strategy, excerpt);
         assertEquals("314", match[6]);
@@ -88,6 +113,9 @@ class PackagedCliTest {
         assertTrue(Double.parseDouble(match[9]) > 0);
         Path cache = home.resolve(".panako/dbs/" + name.toLowerCase(java.util.Locale.ROOT) + "_cache");
         assertTrue(Files.exists(cache.resolve("314.tdb")));
+        String windows = run(strategy, "MONITOR_STEP_SIZE=12", "monitor", excerpt);
+        assertEquals(2, windows.split("\\R").length, windows);
+        assertTrue(windows.contains(" ; 314 ; "), windows);
         assertFalse(run(strategy, "delete", ref).contains("skipped"));
         assertFalse(Files.exists(cache.resolve("314.tdb")));
         assertFalse(Files.exists(cache.resolve("314_meta_data.txt")));

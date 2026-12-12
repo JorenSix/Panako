@@ -62,7 +62,7 @@ class Query extends Application{
 		int processors = availableProcessors();
 		List<File> files = this.getFilesFromArguments(args);
 		if(files.size() > 1){
-			System.out.println("Processing " + files.size() + " queries on " + processors + " seperate threads.");
+			LOG.info("Processing " + files.size() + " queries on " + processors + " separate threads.");
 		}
 		
 		Panako.printQueryResultHeader();
@@ -99,7 +99,7 @@ class Query extends Application{
 
 	@Override
 	public String synopsis() {
-		return "[audio_file...]";
+		return "audio_file...";
 	}
 
 	private static class QueryTask implements Runnable, QueryResultHandler{

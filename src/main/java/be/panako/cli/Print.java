@@ -67,12 +67,12 @@ class Print extends Application{
 
 	@Override
 	public String description() {
-		return "Prints the fingerprints to stdout";
+		return "Prints Olaf hashes or a Panako spectrum. Olaf also supports -ep for event points and -sv for spectra.";
 	}
 
 	@Override
 	public String synopsis() {
-		return "[audio_file...]";
+		return "[-ep | -sv] audio_file...";
 	}
 
 	@Override

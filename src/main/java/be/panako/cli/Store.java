@@ -60,7 +60,7 @@ class Store extends Application {
 		
 		final List<File> files = this.getFilesFromArguments(args);
 		if(files.size() > 1){
-			String msg = "Processing " + files.size() + " files on " + processors + " seperate threads.";
+			String msg = "Processing " + files.size() + " files on " + processors + " separate threads.";
 			LOG.info("Store task started. " +  msg);
 		}
 		System.out.println("index; length; audiofile; audio duration; fingerprinting duration; ratio");
@@ -96,7 +96,7 @@ class Store extends Application {
 
 	@Override
 	public String synopsis() {	
-		return "store [audiofilelist.txt... audio_files...]";
+		return "[audiofilelist.txt... audio_files...]";
 	}
 	
 	private static class StoreTask implements Runnable{
@@ -123,7 +123,7 @@ class Store extends Application {
 
 			String message=null;
 			if(isDouble){
-				message = String.format("%d; %d; %s; %s; 0; 0",taskID,totalTasks,file.getName(),"Skipped: resource already stored;");
+				message = String.format("%d; %d; %s; %s; 0; 0",taskID,totalTasks,file.getName(),"Skipped: resource already stored");
 			}else{
 				double durationInSeconds = strategy.store(file.getAbsolutePath(), file.getName());
 				double cpuSecondsPassed = w.timePassed(TimeUnit.SECONDS);

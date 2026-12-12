@@ -99,7 +99,7 @@ public class Delete extends Application {
 
 	@Override
 	public String synopsis() {	
-		return "delete [audiofilelist.txt... audio_files...]";
+		return "[audiofilelist.txt... audio_files...]";
 	}
 	
 	private static class DeleteTask implements Runnable{

@@ -62,15 +62,29 @@ public class OlafStrategy extends Strategy {
 	private final static Logger LOG = Logger.getLogger(OlafStrategy.class.getName());
 
 	private OlafStorage db;
+	private final boolean useCachedPrints;
 
 	/**
 	 * Create an instance
 	 */
-	public OlafStrategy(){
-
+	public OlafStrategy() {
+		useCachedPrints = Config.getBoolean(Key.OLAF_USE_CACHED_PRINTS);
 	}
 
-	private OlafStorage getStorage(){
+	private OlafStrategy(OlafStorage storage) {
+		db = storage;
+		useCachedPrints = false;
+	}
+
+	/**
+	 * Create an isolated index for comparing files without touching the user's cache.
+	 * @return an empty in-memory strategy
+	 */
+	public static OlafStrategy inMemory() {
+		return new OlafStrategy(new OlafStorageMemory());
+	}
+
+	private synchronized OlafStorage getStorage(){
 		if (db ==null){
 			OlafStorage db;
 			if (Config.get(Key.OLAF_STORAGE).equalsIgnoreCase("LMDB")) {
@@ -171,7 +185,11 @@ public class OlafStrategy extends Strategy {
 	}
 
 	private List<OlafFingerprint> toFingerprints(String resource,double startTimeOffset,double numberOfSeconds){
-		if(Config.getBoolean(Key.OLAF_USE_CACHED_PRINTS)) {
+		return toFingerprints(resource, startTimeOffset, numberOfSeconds, useCachedPrints);
+	}
+
+	private List<OlafFingerprint> toFingerprints(String resource, double startTimeOffset, double numberOfSeconds, boolean useCache) {
+		if (useCache) {
 			String folder = Config.get(Key.OLAF_CACHE_FOLDER);
 			folder = FileUtils.expandHomeDir(folder);
 			String tdbPath =  FileUtils.combine(folder,resolve(resource) + ".tdb");
@@ -656,12 +674,13 @@ public class OlafStrategy extends Strategy {
 				System.out.printf("%d, %d, %.6f, %.6f, %.3f\n",ep.t, ep.f, ep.m,blocksToSeconds(ep.t),binToHz(ep.f));
 			}
 		} else if(sonicVisualizerOutput) {
-			List<OlafFingerprint> prints = toFingerprints(path);
+			List<OlafFingerprint> prints = toFingerprints(path, 0, MAX_TIME, false);
+			if (prints.isEmpty()) return;
 			TreeMap<Integer,float[]> timeIndexedSpectralPeaks = new TreeMap<>();
 			for(OlafFingerprint print : prints) {
 				addToMap(timeIndexedSpectralPeaks,print.t1,print.f1,print.m1);
 				addToMap(timeIndexedSpectralPeaks,print.t2,print.f2,print.m2);
-				addToMap(timeIndexedSpectralPeaks,print.t2,print.f2,print.m3);
+				addToMap(timeIndexedSpectralPeaks,print.t3,print.f3,print.m3);
 			}
 			float[] emptySpectrum = new float[Config.getInt(Key.OLAF_SIZE)/2];
 			StringBuilder sb = new StringBuilder();
@@ -688,7 +707,7 @@ public class OlafStrategy extends Strategy {
 				db.addToStoreQueue(hash, resourceID, printT1);
 			}
 			String printString = db.storeQueueToString();
-			System.out.print(printString);
+			if (printString != null) System.out.print(printString);
 		}
 		
 	}

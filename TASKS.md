@@ -18,8 +18,9 @@
 - [x] 02-dependencies — resolve runtime and test dependencies, verify native storage and audio on old and new JDKs.
 - [x] 03-ffmpeg — modernize decoding and duration probing. Verify paths, clips, malformed input and fallback.
 - [x] 04-tests — isolate state, exercise offline and real audio matching, CLI, storage and regressions across runtimes.
-- [ ] 05-cli — exercise documented help, in-memory comparison, monitoring and print behavior, and fix inconsistencies.
-- [ ] 06-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
+- [x] 05-cli — exercise documented help, in-memory comparison, monitoring and print behavior, and fix inconsistencies.
+- [ ] 06-packaging — verify the LTS builder, launcher, clean install, and a Docker image built from this checkout.
+- [ ] 07-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
 - [ ] Verify clean build, workflow, runtime matrix and final diff.
 
 ## Discovered
@@ -47,3 +48,4 @@ Hosted Actions requires a remote run. Check the workflow locally without publish
 - Both selective delete tests reproduced two surviving hits instead of one before the fix. Both now pass, along with cache cleanup and separate-process CLI round trips. Corrected the inverted CLI existence check, Panako cache deletion and a file-hash handle leak.
 - Verified all 60 fixture checksums, then ran 75 query cases per runtime. The original build required an external arm64 LMDB library. With that supplied, Java 11 built indexes for both strategies which yielded byte-identical result rows in the new JDK 27 CLI.
 - The full dataset build passed on Java 11 and 17. Separate JVMs exercised actual shaded jar startup and cached store, duplicate detection, query, delete, no-match and second delete. The full five-runtime matrix is a separate final gate.
+- Full builds passed on Java 11, 17, 21, 25 and 27 using JDK 27, and in a Linux amd64 Temurin 27 container. CLI tests now cover help prefixes, isolated comparison, silence, metadata, identifier and monitor output. The offline suite passed after CLI cleanup.

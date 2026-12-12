@@ -47,7 +47,6 @@ import be.panako.strategy.QueryResultHandler;
 import be.panako.strategy.Strategy;
 import be.panako.util.Config;
 import be.panako.util.Key;
-import be.tarsos.dsp.util.AudioResourceUtils;
 
 /**
  * A command line application to monitor long audio files.
@@ -61,21 +60,15 @@ public class Monitor extends Application implements QueryResultHandler {
 
 	@Override
 	public void run(String... args) {
-		Strategy strategy = Strategy.getInstance();
-		int processors = availableProcessors();
-
-		if (args.length == 0){
-			String inputResource = Panako.DEFAULT_MICROPHONE;
-			Panako.printQueryResultHeader();
-			strategy.monitor(inputResource,1,new HashSet<Integer>(), this);
+		if (args.length == 0) {
+			printHelp();
 			return;
 		}
-		// else get and process list of files
-
+		int processors = availableProcessors();
 		List<File> files = this.getFilesFromArguments(args);
 
 		if(files.size() > 1){
-			System.out.println("Processing " + files.size() + " queries on " + processors + " separate threads.");
+			LOG.info("Processing " + files.size() + " queries on " + processors + " separate threads.");
 		}
 
 		Panako.printQueryResultHeader();
@@ -139,12 +132,12 @@ public class Monitor extends Application implements QueryResultHandler {
 
 	@Override
 	public String description() {
-		return "Monitors a stream or a long audio file, the main difference with query is that more than one detection result is expected.";
+		return "Queries each complete window of a long audio file using MONITOR_STEP_SIZE and MONITOR_OVERLAP.";
 	}
 
 	@Override
 	public String synopsis() {
-		return "[pls|m3u|file|txt...]";
+		return "audio_file...";
 	}
 
 	@Override

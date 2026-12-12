@@ -79,7 +79,7 @@ class Play extends Application {
 
 	@Override
 	public String synopsis() {
-		return "play [xspf|pls|m3u|asx|avi|file|stream]";
+		return "file_or_stream";
 	}
 	
 	@Override
