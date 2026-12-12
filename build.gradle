@@ -110,13 +110,26 @@ publishing {
 }
 
 test {
-    useJUnitPlatform()
+    def withDataset = providers.gradleProperty('dataset').isPresent()
+    useJUnitPlatform {
+        if (!withDataset) excludeTags 'dataset'
+    }
+    inputs.property('dataset', withDataset)
+    inputs.file(tasks.shadowJar.archiveFile)
+    systemProperty 'panako.jar', tasks.shadowJar.archiveFile.get().asFile
+    systemProperty 'panako.dataset', new File(gradle.gradleUserHomeDir, 'caches/panako-dataset')
+    systemProperty 'panako.offline', gradle.startParameter.offline
+    systemProperty 'user.home', temporaryDir
+    systemProperty 'panako.config', new File(temporaryDir, 'config.properties')
     if (providers.gradleProperty('testJava').isPresent()) {
         javaLauncher = javaToolchains.launcherFor {
             languageVersion = JavaLanguageVersion.of(providers.gradleProperty('testJava').get())
         }
     }
-    jvmArgs '--add-opens=java.base/java.nio=ALL-UNNAMED'
+    if (javaLauncher.get().metadata.languageVersion.asInt() >= 24) {
+        jvmArgs '--enable-native-access=ALL-UNNAMED'
+    }
+    jvmArgs '--add-opens=java.base/java.nio=ALL-UNNAMED', '--add-opens=java.base/sun.nio.ch=ALL-UNNAMED'
 }
 
 // Leave existing configuration and databases intact on upgrades.

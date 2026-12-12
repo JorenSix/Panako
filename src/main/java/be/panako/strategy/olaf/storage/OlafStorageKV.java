@@ -136,7 +136,10 @@ public class OlafStorageKV implements OlafStorage {
 	 * Close the environment (move this to interface?)
 	 */
 	public void close() {
-		env.close();
+		synchronized (OlafStorageKV.class) {
+			env.close();
+			if (instance == this) instance = null;
+		}
 	}
 	
 	
@@ -255,42 +258,21 @@ public class OlafStorageKV implements OlafStorage {
 	}
 	
 	public void processDeleteQueue() {
-		if (storeQueue.isEmpty())
-			return;
-		
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			return;
-		
-		List<long[]> queue = storeQueue.get(threadID);
-		
-		if (queue.isEmpty())
-			return;
-		
+		List<long[]> queue = deleteQueue.get(Thread.currentThread().getId());
+		if (queue == null || queue.isEmpty()) return;
+
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
-			
-			final ByteBuffer key = ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-		    final ByteBuffer val = ByteBuffer.allocateDirect(8);
-		    
-		      // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = fingerprints.openCursor(txn);
-		      
-		      for(long[] data : queue) {
-		    	  key.putLong(data[0]).flip();
-		    	  val.putInt((int) data[1]).putInt((int) data[2]).flip();
-		    	  if(c.get(key,val,SeekOp.MDB_GET_BOTH)) {
-		    		  c.delete();
-		    	  }
-		    	  key.clear();
-		    	  val.clear();
-		      }  
-		      
-		      c.close();
-		      txn.commit();
-		      queue.clear();
-		    }catch (Exception e) {
-		    	e.printStackTrace();
-		    }
+			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+			ByteBuffer value = ByteBuffer.allocateDirect(2 * Integer.BYTES);
+			for (long[] data : queue) {
+				key.clear().putLong(data[0]).flip();
+				value.clear();
+				for (int i = 1; i < data.length; i++) value.putInt((int) data[i]);
+				fingerprints.delete(txn, key, value.flip());
+			}
+			txn.commit();
+			queue.clear();
+		}
 	}
 	
 	public void addToQueryQueue(long queryHash) {

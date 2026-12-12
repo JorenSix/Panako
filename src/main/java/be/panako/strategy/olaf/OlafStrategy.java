@@ -404,7 +404,6 @@ public class OlafStrategy extends Strategy {
 					 float queryStart = blocksToSeconds(filteredHits.get(0).queryTime);
 					 float queryStop = blocksToSeconds(filteredHits.get(filteredHits.size()-1).queryTime);
 					 float duration = queryStop - queryStart;
-					 System.out.printf("Matches %d (id) Filtered hits: %d (#) query start %.2f (s) , query stop %.2f (s) \n",identifier, filteredHits.size(),queryStart,queryStop);
 
 					 if(duration >= minDuration) {
 						 int score = filteredHits.size();
@@ -485,7 +484,6 @@ public class OlafStrategy extends Strategy {
 					float queryStart = blocksToSeconds(filteredHits.get(0).queryTime);
 					float queryStop = blocksToSeconds(filteredHits.get(filteredHits.size() - 1).queryTime);
 					float duration = queryStop - queryStart;
-					System.out.printf("Matches %d (id) Filtered hits: %d (#) query start %.2f (s) , query stop %.2f (s) \n", identifier, filteredHits.size(), queryStart, queryStop);
 
 					if (duration >= minDuration) {
 						int score = filteredHits.size();

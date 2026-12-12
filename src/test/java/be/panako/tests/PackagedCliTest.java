@@ -1,0 +1,97 @@
+package be.panako.tests;
+
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+
+import javax.sound.sampled.AudioFileFormat;
+import javax.sound.sampled.AudioFormat;
+import javax.sound.sampled.AudioInputStream;
+import javax.sound.sampled.AudioSystem;
+import java.io.ByteArrayInputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Random;
+import java.util.concurrent.TimeUnit;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+class PackagedCliTest {
+    @TempDir Path home;
+
+    private String run(String... args) throws Exception {
+        Path out = home.resolve("stdout");
+        Path err = home.resolve("stderr");
+        List<String> command = new ArrayList<>(List.of(
+                Path.of(System.getProperty("java.home"), "bin", "java").toString(),
+                "-Duser.home=" + home, "-Dpanako.config=" + home.resolve("config.properties"),
+                "-jar", System.getProperty("panako.jar")));
+        command.addAll(List.of(args));
+        Process child = new ProcessBuilder(command).directory(home.toFile())
+                .redirectOutput(out.toFile()).redirectError(err.toFile()).start();
+        try {
+            assertTrue(child.waitFor(60, TimeUnit.SECONDS), command.toString());
+            assertEquals(0, child.exitValue(), Files.readString(err));
+            return Files.readString(out).trim();
+        } finally {
+            child.destroyForcibly();
+        }
+    }
+
+    @Test
+    void versionHelpAndOverrides() throws Exception {
+        assertTrue(run("--version").contains("Version: "));
+        assertTrue(run("q", "--help").contains("query"));
+        String assignment = "AUDIO_DURATION_COMMAND=ffprobe -show_entries format=duration";
+        assertTrue(run(assignment).contains(assignment));
+        assertFalse(run("config").contains(assignment + System.lineSeparator()));
+    }
+
+    private String wave(String name, byte[] pcm, int offset, int length) throws IOException {
+        Path path = home.resolve(name);
+        AudioFormat format = new AudioFormat(16000, 16, 1, true, false);
+        try (AudioInputStream input = new AudioInputStream(
+                new ByteArrayInputStream(pcm, offset, length), format, length / 2)) {
+            AudioSystem.write(input, AudioFileFormat.Type.WAVE, path.toFile());
+        }
+        return path.toString();
+    }
+
+    private String[] query(String strategy, String path) throws Exception {
+        String output = run(strategy, "query", path);
+        String[] lines = output.split("\\R");
+        assertEquals(2, lines.length, output);
+        assertEquals(13, lines[0].split(";").length);
+        String[] fields = lines[1].split("\\s*;\\s*");
+        assertEquals(13, fields.length, output);
+        assertEquals(path, fields[2]);
+        return fields;
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OLAF", "PANAKO"})
+    void storeQueryAndDeleteAcrossProcesses(String name) throws Exception {
+        String strategy = "STRATEGY=" + name;
+        byte[] pcm = new byte[20 * 32000];
+        new Random(1357).nextBytes(pcm);
+        String ref = wave("314.wav", pcm, 0, pcm.length);
+        String excerpt = wave("excerpt with spaces.wav", pcm, 131072, 12 * 32000);
+        run(strategy, "store", ref);
+        assertTrue(run(strategy, "store", ref).contains("already stored"));
+        String[] match = query(strategy, excerpt);
+        assertEquals("314", match[6]);
+        assertEquals(4.096, Double.parseDouble(match[7]) - Double.parseDouble(match[3]), 0.1);
+        assertTrue(Double.parseDouble(match[9]) > 0);
+        Path cache = home.resolve(".panako/dbs/" + name.toLowerCase(java.util.Locale.ROOT) + "_cache");
+        assertTrue(Files.exists(cache.resolve("314.tdb")));
+        assertFalse(run(strategy, "delete", ref).contains("skipped"));
+        assertFalse(Files.exists(cache.resolve("314.tdb")));
+        assertFalse(Files.exists(cache.resolve("314_meta_data.txt")));
+        assertEquals("null", query(strategy, excerpt)[6]);
+        assertTrue(run(strategy, "delete", ref).contains("skipped"));
+    }
+}

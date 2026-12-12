@@ -120,11 +120,8 @@ public class Delete extends Application {
 			StopWatch w = new StopWatch();
 			Strategy strategy =  Strategy.getInstance();
 
-			boolean hasResource = false;
-			hasResource =  strategy.hasResource(file.getAbsolutePath());
-
-			String message=null;
-			if(hasResource){
+			String message;
+			if (!strategy.hasResource(file.getAbsolutePath())) {
 				message = String.format("%d/%d;%s;%s;%s",taskID,totalTasks,file.getName(),StopWatch.toTime("", 0),"Deletion skipped: resource not in the key value store;");
 			}else{
 				double durationInSeconds = strategy.delete(file.getAbsolutePath());

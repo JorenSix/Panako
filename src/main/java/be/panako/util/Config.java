@@ -41,8 +41,7 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
+import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Properties;
 import java.util.prefs.Preferences;
@@ -72,18 +71,15 @@ public class Config {
 	 * Default constructor. Reads the configured values, or stores the defaults.
 	 */
 	public Config(){
-		String path = Config.class.getProtectionDomain().getCodeSource().getLocation().getPath();
-		String decodedPath = "";
 		preferenceStore = Preferences.userNodeForPackage(Config.class);
-		
 		try {
-			decodedPath = URLDecoder.decode(path, "UTF-8");
-		} catch (UnsupportedEncodingException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			File location = new File(Config.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+			File defaults = new File(location.getParentFile(), "config.properties");
+			configrationFileName = System.getProperty("panako.config", defaults.getAbsolutePath());
+		} catch (URISyntaxException e) {
+			throw new IllegalStateException("Invalid Panako code location", e);
 		}
-		configrationFileName = new File(new File(decodedPath).getParent(),"config.properties").getAbsolutePath();
-			
+
 		configrationStore = new HashMap<Key, String>();
 		if(!FileUtils.exists(configrationFileName)){
 			writeDefaultConfigration();
@@ -96,11 +92,8 @@ public class Config {
 	 */
 	private void readConfigration() {
 		Properties prop = new Properties();
-    	try {
-            //Loads a properties file.
-    		FileInputStream inputstream = new FileInputStream(configrationFileName);
+		try (FileInputStream inputstream = new FileInputStream(configrationFileName)) {
     		prop.load(inputstream);
-    		inputstream.close();
     		for(Key key : Key.values()){
 				String configuredValue = prop.getProperty(key.name());
 				configrationStore.put(key, configuredValue);				
@@ -112,37 +105,18 @@ public class Config {
 
 	private void writeDefaultConfigration(){
 		Properties prop = new Properties();
-		try {
+		try (FileOutputStream output = new FileOutputStream(configrationFileName)) {
 			//Set the default properties value.
 			for(Key key : Key.values()){
 				prop.setProperty(key.name(), key.defaultValue);
 			}
 			//Save the properties to the configuration file.
-			prop.store(new FileOutputStream(configrationFileName), null);
+			prop.store(output, null);
 		} catch (IOException ex) {
 			ex.printStackTrace();
 	    }
 	}
 	
-	/*
-	 * Write the current configuration values to disk.
-	
-	public void saveCurrentConfigration(){
-		Properties prop = new Properties();
-		try {
-			//Set the default properties value.
-			for(Key key : Key.values()){
-				prop.setProperty(key.name(), Config.get(key));
-			}
-			//Save the properties to the configuration file.
-			prop.store(new FileOutputStream(configrationFileName), null);
-		} catch (IOException ex) {
-			ex.printStackTrace();
-	    }
-	}
-	 */
-
-
 	/**
 	 * Write a value to the configuration storage
 	 * @param preferenceKey the configuration key

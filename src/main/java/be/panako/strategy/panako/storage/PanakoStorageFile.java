@@ -134,9 +134,8 @@ public class PanakoStorageFile implements PanakoStorage {
 
 	@Override
 	public void deleteMetadata(long resourceID) {
-		String path = FileUtils.combine(storeDir.getAbsolutePath(),resourceID + "_meta_data.txt");
-		FileUtils.rm(path);
-		LOG.info(String.format("Deleted metadata file '%s'.",path));
+		FileUtils.rm(new File(storeDir, resourceID + "_meta_data.txt").getPath());
+		FileUtils.rm(new File(storeDir, resourceID + ".tdb").getPath());
 	}
 
 

@@ -61,8 +61,8 @@ public class PanakoCachingStorage implements PanakoStorage{
 
     @Override
     public void deleteMetadata(long resourceID) {
-        cachingIndex.processStoreQueue();
-        invertedIndex.processStoreQueue();
+        cachingIndex.deleteMetadata(resourceID);
+        invertedIndex.deleteMetadata(resourceID);
     }
 
     @Override

@@ -234,7 +234,8 @@ public class OlafStorageFile implements OlafStorage {
 
 	@Override
 	public void deleteMetadata(long resourceID) {
-
+		FileUtils.rm(new File(storeDir, resourceID + "_meta_data.txt").getPath());
+		FileUtils.rm(new File(storeDir, resourceID + ".tdb").getPath());
 	}
 
 	@Override

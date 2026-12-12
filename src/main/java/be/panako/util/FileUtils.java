@@ -491,12 +491,10 @@ public final class FileUtils {
 
 		int fileHash = 0;
 		byte[] data = new byte[numberOfBytesToRead];
-		boolean fallback = false;
-		try {
-			RandomAccessFile f = null;
-			f = new RandomAccessFile(file,"r");
+		try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
 			f.seek(offsetInBlocks * blockSizeInBytes);
 			int bytesRead = f.read(data);
+			if (bytesRead < 0) return 0;
 			if(bytesRead != numberOfBytesToRead){
 				LOG.warning(String.format("Will only use %d bytes for hash, expected %d bytes",bytesRead,numberOfBytesToRead));
 			}
