@@ -156,7 +156,7 @@ h3(#tools). Other commands
 
 * @panako print audio.mp3@ prints Olaf fingerprint records. Use @-ep@ for event points or @-sv@ for a spectrum. The Panako strategy prints a spectrum.
 * @panako load@ imports cached Olaf fingerprints and metadata into LMDB, skipping known identifiers.
-* @panako deduplication --file_hash *.mp3@ groups files by sampled hash. Without @--file_hash@ the command stores and monitors recordings.
+* @panako deduplication --file_hash files.txt@ groups candidate copies by a sampled file hash. Verify matches with a full checksum before deleting files. For acoustic duplicates, @panako deduplication files.txt@ stores each recording and monitors it against other resource IDs. Check IDs with @panako resolve files.txt@. Identical copies with nonnumeric names usually share an ID. Use distinct numeric filenames such as @101.mp3@ and @102.mp3@ before indexing if each copy needs its own ID.
 * @panako play audio.mp3@ checks playback through the configured decoder and an available audio device.
 
 h2(#test). Testing Panako

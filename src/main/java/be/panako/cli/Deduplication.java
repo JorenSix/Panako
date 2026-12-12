@@ -101,7 +101,7 @@ class Deduplication extends Application implements QueryResultHandler  {
 
 		for(File f: files){
 			HashSet<Integer> identifiersToAvoid = new HashSet<Integer>();
-			Integer identifierToAvoid = Integer.valueOf(strategy.resolve(f.getName()));
+			Integer identifierToAvoid = Integer.valueOf(strategy.resolve(f.getAbsolutePath()));
 			identifiersToAvoid.add(identifierToAvoid);
 			strategy.monitor(f.getAbsolutePath(), 10, identifiersToAvoid, this);
 		}
