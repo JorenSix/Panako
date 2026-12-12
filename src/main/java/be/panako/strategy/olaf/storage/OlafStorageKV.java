@@ -92,6 +92,7 @@ public class OlafStorageKV implements OlafStorage {
 	final Dbi<ByteBuffer> fingerprints;
 	final Dbi<ByteBuffer> resourceMap;
 	final Env<ByteBuffer> env;
+	private final File dataFile;
 	
 	private final ThreadLocal<List<long[]>> storeQueue = ThreadLocal.withInitial(ArrayList::new);
 	private final ThreadLocal<List<long[]>> deleteQueue = ThreadLocal.withInitial(ArrayList::new);
@@ -105,6 +106,7 @@ public class OlafStorageKV implements OlafStorage {
 	public OlafStorageKV() {
 		String folder = Config.get(Key.OLAF_LMDB_FOLDER);
 		folder = FileUtils.expandHomeDir(folder);
+		dataFile = new File(folder, "data.mdb");
 		
 		if(!new File(folder).exists()) {
 			FileUtils.mkdirs(folder);
@@ -328,24 +330,20 @@ public class OlafStorageKV implements OlafStorage {
 
 	@Override
 	public void printStatistics(boolean printDetailedStats){
-		long entries;
 		final Stat stats;
 	    try (Txn<ByteBuffer> txn = env.txnRead()) {
 	      stats = fingerprints.stat(txn);
-	      entries = stats.entries;
 	      
 	      if(printDetailedStats) {
 	    	  
-	    	  String folder = Config.get(Key.OLAF_LMDB_FOLDER);
-	    	  String dbpath = FileUtils.combine(folder,"data.mdb");
-	    	  long dbSizeInMB = new File(dbpath).length() / (1024 * 1024);
+		      long bytes = dataFile.length();
 	    	  
 		      System.out.printf("[MDB INDEX statistics]\n");
 		      System.out.printf("=========================\n");
 		      System.out.printf("> Size of database page:        %d\n", stats.pageSize);
 		      System.out.printf("> Depth of the B-tree:          %d\n", stats.depth);
 		      System.out.printf("> Number of items in databases: %d\n", stats.entries);
-		      System.out.printf("> File size of the databases:   %dMB\n", dbSizeInMB);
+		      System.out.printf("> File size of the databases:   %.2f MiB (%d bytes)\n", bytes / 1048576.0, bytes);
 		      System.out.printf("=========================\n\n");
 	      }
 	    }
