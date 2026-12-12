@@ -1,24 +1,23 @@
-import java.nio.file.Paths
-import java.text.SimpleDateFormat
-
 plugins {
-    id 'com.github.johnrengelman.shadow' version '7.1.2'
+    id 'com.gradleup.shadow' version '9.6.1'
     id 'java'
     id 'maven-publish'
 }
 
-group 'be.panako'
-version '2.1'
+group = 'be.panako'
+version = '2.1'
 
-sourceCompatibility = 1.11
-targetCompatibility = 1.11
+tasks.withType(JavaCompile).configureEach {
+    options.release = 11
+    options.encoding = 'UTF-8'
+}
 
 repositories {
     mavenCentral()
-    maven { url 'https://oss.sonatype.org/content/repositories/snapshots' }
     maven {
         name = "TarsosDSP repository"
         url = "https://mvn.0110.be/releases"
+        content { includeGroupByRegex "be[.].*|org[.]mlmdbjava" }
     }
 }
 
@@ -27,17 +26,9 @@ java {
     withSourcesJar()
 }
 
-
 dependencies {
     implementation 'org.reflections:reflections:0.10.2'
     implementation 'org.slf4j:slf4j-simple:1.7.36'
-
-//    implementation 'org.ow2.asm:asm:9.2'
-//    implementation 'org.ow2.asm:asm-commons:9.2'
-//    implementation 'org.ow2.asm:asm-analysis:9.2'
-//    implementation 'org.ow2.asm:asm-tree:9.2'
-//    implementation 'org.ow2.asm:asm-util:9.2'
-//    implementation 'com.github.jnr:jnr-ffi:2.2.13'
 
     implementation "org.mlmdbjava:lmdbjava:0.9.1"
     implementation 'be.tarsos.dsp:core:2.5'
@@ -45,15 +36,18 @@ dependencies {
     implementation 'be.ugent.jgaborator:jgaborator:0.7'
 
     testImplementation 'org.junit.jupiter:junit-jupiter:5.8.1'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
 jar {
     manifest {
         attributes(
                 "Main-Class": "be.panako.cli.Panako",
+                "Add-Opens": "java.base/java.nio java.base/sun.nio.ch",
+                "Enable-Native-Access": "ALL-UNNAMED",
                 "Build-Version": project.version,
                 "Build-By" : System.properties['user.name'],
-                "Build-Date":  new SimpleDateFormat("yyyy-MM-dd").format(new Date()),
+                "Build-Date":  new java.text.SimpleDateFormat("yyyy-MM-dd").format(new Date()),
                 'Build-JDK' : "${System.properties['java.version']} (${System.properties['java.vendor']} ${System.properties['java.vm.version']})",
                 'Build-OS'  : "${System.properties['os.name']} ${System.properties['os.arch']} ${System.properties['os.version']}"
         )
@@ -62,33 +56,33 @@ jar {
 
 publishing {
     publications {
-    mavenJava(MavenPublication) {
-        from components.java
+        mavenJava(MavenPublication) {
+            from components.java
 
-        pom {
-            name = 'Panako'
-            description = 'An audio fingerprinting system in Java'
-            url = 'https://github.com/JorenSix/Panako'
-            licenses {
-                license {
-                    name = 'AGPL'
-                    url = 'https://www.gnu.org/licenses/agpl-3.0.txt'
+            pom {
+                name = 'Panako'
+                description = 'An audio fingerprinting system in Java'
+                url = 'https://github.com/JorenSix/Panako'
+                licenses {
+                    license {
+                        name = 'AGPL'
+                        url = 'https://www.gnu.org/licenses/agpl-3.0.txt'
+                    }
                 }
-            }
-            developers {
-                developer {
-                    id = 'JorenSix'
-                    name = 'Joren Six'
-                    email = 'joren.six@ugent.be'
+                developers {
+                    developer {
+                        id = 'JorenSix'
+                        name = 'Joren Six'
+                        email = 'joren.six@ugent.be'
+                    }
                 }
-            }
-            scm {
-                connection = 'https://github.com/JorenSix/Panako.git'
-                developerConnection = 'git@github.com:JorenSix/Panako.git'
-                url = 'https://github.com/JorenSix/Panako/'
+                scm {
+                    connection = 'https://github.com/JorenSix/Panako.git'
+                    developerConnection = 'git@github.com:JorenSix/Panako.git'
+                    url = 'https://github.com/JorenSix/Panako/'
+                }
             }
         }
-    }
     }
 
     repositories {
@@ -102,7 +96,6 @@ publishing {
             }
         }
 
-
         //public, self hosted repository
         maven {
             name = "reposilite"
@@ -115,45 +108,26 @@ publishing {
     }
 }
 
-
 test {
     useJUnitPlatform()
-    //needed for lmdb to work correctly
-    doFirst {
-        jvmArgs = [
-                '--add-opens=java.base/java.nio=ALL-UNNAMED'
-        ]
+    if (providers.gradleProperty('testJava').isPresent()) {
+        javaLauncher = javaToolchains.launcherFor {
+            languageVersion = JavaLanguageVersion.of(providers.gradleProperty('testJava').get())
+        }
     }
+    jvmArgs '--add-opens=java.base/java.nio=ALL-UNNAMED'
 }
 
-//Install Panako to home dir
-tasks.register('install') {
-        java.nio.file.Path installDir = Paths.get(System.getProperty('user.home')).resolve('.panako')
-        File logDir = file(installDir.resolve("log"))
-        mkdir logDir
-        println("Installing " + rootProject.name + " to " + installDir)
-
-        File logFile = file(installDir.resolve("logging.properties"))
-        if( !logFile.exists() ) {
-            copy {
-                from layout.projectDirectory.dir("resources").file("logging.properties")
-                into logFile
-            }
-        }
-
-        File configFile = file(installDir.resolve("config.properties"))
-        if( !configFile.exists() ) {
-            copy {
-                from layout.projectDirectory.dir("resources").file("config.properties")
-                into installDir
-            }
-        }
-
-        def shadowJarFileName =  rootProject.name + "-"+ project.version + "-all.jar" as String
-        copy {
-           from layout.buildDirectory.dir("libs").get().file(shadowJarFileName)
-           into installDir
-           rename shadowJarFileName, "panako.jar"
-        }
+// Leave existing configuration and databases intact on upgrades.
+tasks.register('install', Copy) {
+    doNotTrackState('The install directory also contains user data')
+    def home = providers.gradleProperty('panakoHome')
+        .orElse(providers.systemProperty('user.home').map { "${it}/.panako" })
+    into home
+    from(tasks.shadowJar) { rename { 'panako.jar' } }
+    from('resources/defaults') {
+        include 'logging.properties'
+        eachFile { if (new File(home.get(), it.name).exists()) it.exclude() }
+    }
+    doLast { new File(home.get(), 'log').mkdirs() }
 }
-

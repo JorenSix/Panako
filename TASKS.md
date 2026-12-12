@@ -1,0 +1,40 @@
+# Tasks for modernizing Panako
+
+**Goal** — Build with modern Gradle and JDK 27 while keeping Java 11 runtime compatibility, reliable audio recognition and accurate documentation.
+
+**Done means**
+- Clean build and Javadoc, runnable installed CLI, and repeatable functional tests on Java 11 and modern JDKs.
+- Dependencies reviewed, GitHub workflow checked and exercised locally, documented commands and API verified.
+
+**Stop and ask only when**
+- A decision requires user input, a failure remains unexplained, or an action would be destructive, publish externally or change the user's environment.
+
+**Out of scope / constraints**
+- Keep Java 11 API and bytecode compatibility, index formats and query output. Stack local branches in order. Leave master and remote refs alone.
+
+## Plan
+
+- [x] 01-gradle — verify wrapper checksum, JDK 27 build, Java 11 bytecode, install and CI configuration.
+- [ ] 02-dependencies — resolve runtime and test dependencies, verify native storage and audio on old and new JDKs.
+- [ ] 03-ffmpeg — modernize decoding and duration probing. Verify paths, clips, malformed input and fallback.
+- [ ] 04-tests — isolate state, exercise offline and real audio matching, CLI, storage and regressions across runtimes.
+- [ ] 05-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
+- [ ] Verify clean build, workflow, runtime matrix and final diff.
+
+## Discovered
+
+- [ ] Replace the failed panako.be test download path. Check available recordings and preserve recognition assertions.
+
+## Blocked on user
+
+None.
+
+## Unconfirmed
+
+Hosted Actions requires a remote run. Check the workflow locally without publishing.
+
+## Log
+
+- Original Gradle 7.2 compiled on Java 11. Gradle 9.9.4 starts on JDK 27.
+- Verified Gradle wrapper checksum, actionlint, action references and Temurin 27 availability. JDK 27 built the jar with class version 55, and Java 11 ran the installed jar. One Javadoc warning remains for the docs pass.
+- Fixture audit verified 60 downloads from https://0110.be/releases/Panako/Panako-test-dataset/ and all 35 local matches. Docs audit identified stale defaults, CLI examples, output units and help.
