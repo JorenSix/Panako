@@ -144,7 +144,7 @@ public class OlafStorageKV implements OlafStorage {
 	
 	
 	/* (non-Javadoc)
-	 * @see be.panako.strategy.olaf.OlafStorage#storeMetadata(long, java.lang.String, float, int)
+	 * @see be.panako.strategy.olaf.storage.OlafStorage#storeMetadata(long, java.lang.String, float, int)
 	 */
 	@Override
 	public void storeMetadata(long resourceID,String resourcePath,float duration, int fingerprints) {
@@ -188,7 +188,7 @@ public class OlafStorageKV implements OlafStorage {
 	}
 	
 	/* (non-Javadoc)
-	 * @see be.panako.strategy.olaf.OlafStorage#addToStoreQueue(long, int, int)
+	 * @see be.panako.strategy.olaf.storage.OlafStorage#addToStoreQueue(long, int, int)
 	 */
 	@Override
 	public void addToStoreQueue(long fingerprintHash, int resourceIdentifier, int t1) {
@@ -200,7 +200,7 @@ public class OlafStorageKV implements OlafStorage {
 	}
 	
 	/* (non-Javadoc)
-	 * @see be.panako.strategy.olaf.OlafStorage#processStoreQueue()
+	 * @see be.panako.strategy.olaf.storage.OlafStorage#processStoreQueue()
 	 */
 	@Override	
 	public void processStoreQueue() {

@@ -101,7 +101,7 @@ public abstract class Application {
     
 	
 	/**
-	 * Returns a list of exiting (checked) files in the argument list.
+	 * Returns a list of existing (checked) files in the argument list.
 	 * If a text (with txt extension) file is found its contents is read and each line in
 	 * the file interpreted as an absolute path to a file.
 	 * @param arguments the list of command line arguments
@@ -197,7 +197,7 @@ public abstract class Application {
 	
 	/**
 	 * Return the value of an option. E.g. calling this method with 
-	 * option "-n" and default value 20 on the following <code>panako stats --n 10</code>
+	 * option "-n" and default value 20 on the arguments <code>-n 10</code>
 	 * returns 10. 
 	 * @param option The option to look for
 	 * @param defaultValue The default value

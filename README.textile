@@ -2,7 +2,7 @@
 
 h1. Panako - Acoustic Fingerprinting
 
-Panako is an "acoustic fingerprinting":https://en.wikipedia.org/wiki/Acoustic_fingerprint system. The system is able to extract fingerprints from an audio stream, and either store those fingerprints in a database, or find a match between the extracted fingerprints and stored fingerprints.  Several acoustic fingerprinting algorithms are implemented within Panako. The main algorithm, the Panako algorithm, has the feature that audio queries can be identified reliably and quickly even if they has been sped up, time stretched or pitch shifted with respect to the reference audio. The main focus of Panako is to serve as a demonstration of the Panako algorithm. Other acoustic fingerprinting schemes are implemented to serve as a baseline for comparison. More information can be found in the "article about Panako":https://backoffice.biblio.ugent.be/download/5754913/5754915.
+Panako is an "acoustic fingerprinting":https://en.wikipedia.org/wiki/Acoustic_fingerprint system. The system is able to extract fingerprints from an audio stream, and either store those fingerprints in a database, or find a match between the extracted fingerprints and stored fingerprints.  Several acoustic fingerprinting algorithms are implemented within Panako. The main algorithm, the Panako algorithm, has the feature that audio queries can be identified reliably and quickly even if they have been sped up, time stretched or pitch shifted with respect to the reference audio. The main focus of Panako is to serve as a demonstration of the Panako algorithm. Other acoustic fingerprinting schemes are implemented to serve as a baseline for comparison. More information can be found in the "article about Panako":https://backoffice.biblio.ugent.be/download/5754913/5754915.
 
 Please be aware of the patents "US7627477 B2":https://www.google.com/patents/US7627477 and "US6990453":https://www.google.com/patents/US6990453 and "perhaps others":http://www.shazam.com/music/web/productfeatures.html?id=1284. They describe techniques used in some algorithms implemented within Panako. The patents limit the use of some algorithms  under various conditions and for several regions. Please make sure to consult your intellectual property rights specialist if you are in doubt about these restrictions. If these restrictions apply, respect the patent holders rights. The first aim of Panako is to serve as a research platform to experiment with and improve fingerprinting algorithms.
 
@@ -17,11 +17,12 @@ h2. Overview
 # "Usage":#usage
 ## "Store Fingerprints":#store
 ## "Query for Matches":#query
-## "Monitor Stream for Matches":#monitor
+## "Monitor a long file":#monitor
 ## "Print Storage Statistics":#stats
 ## "Print Configuration":#configuration
 
 # "Panako test run and output":#test
+# "Java API":#api
 # "Further reading":#read
 # "Panako and docker":#docker
 # "Evaluate Panako":#eval
@@ -52,210 +53,181 @@ Alternative open source music identification systems are "audfprint Matlab":http
 
 h2(#getting_started). Getting started
 
-The Panako repository is organized as follows:
+h2(#getting_started). Getting started
 
-* @src@ contains the Java source files.
-* @lib@ contains some dependencies (JAR-files).
-* @resources@ default configuration settings, script for evaluation and to analyze results and schemas to document Panako. 
-
-
-To compile Panako, a Java JDK 11 or later is required. See, for example the "OpenJDK website":https://openjdk.org/install/", for installation instructions for your operating system.
-
-Panako uses the "Gradle":https://gradle.org/ build system. If Gradle is not present on your system it is automatically installed by the @gradlew@ script. To build and install Panako, the following should get you started:
+Use JDK 25 LTS or JDK 27 to build Panako. The Gradle 9.9.4 wrapper downloads the build tool. The compiler targets Java 11, so the resulting jar also runs on Java 11, 17, 21 and 25. Install @ffmpeg@ and @ffprobe@ on your PATH. Both come with the @ffmpeg@ package on Debian and Ubuntu and the Homebrew @ffmpeg@ formula on macOS.
 
 bc. git clone --depth 1 https://github.com/JorenSix/Panako.git
 cd Panako
-./gradlew shadowJar #Builds the core Panako library
-./gradlew install #Installs Panako in the ~/.panako directory
-./gradlew javadoc #Creates the documentation in build/doc
-#copy the panako startup script to your path:
-sudo cp resources/defaults/panako /usr/local/bin 
+java --version
+ffmpeg -version
+ffprobe -version
+./gradlew clean build
+java -jar build/libs/panako-*-all.jar --version
 
-The last command copies the startup script in @resources/defaults/panako@ to a directory in your path. The script allows for easy access to Panako's functionality. If this does not work for you, you can still call Panako using @java -jar ~/.panako/panako.jar [..args]@.
+For just the executable jar, run @./gradlew shadowJar@. The jar includes its Java dependencies and native libraries for supported platforms. For the API reference, run @./gradlew javadoc@ and open @build/docs/javadoc/index.html@.
 
-Panako decodes audio using by calling @ffmpeg@, an utility for decoding and resampling audio.
-The @ffmpeg@ command needs to be on the systems path. On a Debian like system:
+To install the command for your user account, run these commands from the repository root.
 
-bc. apt-get install ffmpeg
+bc. ./gradlew install
+mkdir -p "$HOME/.local/bin"
+install -m 755 resources/defaults/panako "$HOME/.local/bin/panako"
+export PATH="$HOME/.local/bin:$PATH"
+panako --help
 
-At this point it might be of interest to "run the test":#test to see if Panako is working correctly.
+The install task builds the executable jar and copies it to @~/.panako/panako.jar@. The launcher writes Java logs under @~/.panako/log/@ and leaves diagnostic output on stderr. Add the PATH setting to your shell profile for future sessions. You can also use @java -jar ~/.panako/panako.jar@ directly.
 
-The current release does not support Apple M1 out of the box. Additional steps  are needed to provide the Java lmdb bidge. This blogpost details "how to get java lmdb working on Apple M1":https://0110.be/posts/Using_Java_LMDB_on_Apple_Sillicon_or_other_unsupported_platforms.
+h2(#usage). Panako usage
 
-
-h2(#usage). Panako Usage
-
-Panako provides a command line interface, it can be called using **@panako subapplication [argument...]@**. For each task Panako has to perform, there is a subapplication. There are subapplications to store fingerprints, query audio fragments, monitor audio streams, and so on. Each subapplication has its own list of arguments, options, and output format that define the behavior of the subapplication. The screen capture below shows a typical interaction with Panako.
+Run @panako --help@ for the command list or @panako query --help@ for command-specific help. A unique prefix works, for example @panako sto@ for @store@, @panako q@ for @query@ or @panako mon@ for @monitor@. The prefix @m@ is ambiguous because @metadata@ also starts with m.
 
 <div align="center">
 !./resources/media/panako_interactive_session.svg(A typical interaction with Panako via the command line interface)!
-<small>Fig. A typical interaction with Panako via the command line interface. It shows how to store audio, perform a query and how to print database statistics.</small>
+<small>Fig. Storing audio, querying a fragment and printing statistics.</small>
 </div>
 
-To save some keystrokes the name of the subapplication can be shortened using a unique prefix. For example @panako m file.mp3@ is expanded to @panako monitor file.mp3@. Since both @stats@ and @store@ are valid subapplications the @store@ call can be shortened to @panako sto *.mp3@, @panako s *.mp3@ gives an invalid application message. A "trie":https://en.wikipedia.org/wiki/Trie is used to find a unique prefix. 
+h3(#store). Store fingerprints
 
-What follows is a list of those subapplications, their arguments, and respective goal.
+The default strategy is Olaf. Use @STRATEGY=PANAKO@ on both store and query commands to use the Panako algorithm. Each strategy has its own LMDB index and cache. FFmpeg selects the first audio stream in each input.
 
-h3(#store). Store Fingerprints - **@panako store@**
-
-The @store@ instruction extracts fingerprints from audio tracks and stores those in the datastorage. The command expects a list of audio files, video files or a text file with a list of file names.
-
-bc.. #Audio is converted automatically
-panako store audio.mp3 audio.ogg audio.flac audio.wav 
-
-#The first audio stream of video containers formats are used.
-panako store audio.mpc audio.mp4 audio.acc audio.avi audio.ogv audio.wma 
-
-#Glob characters can be practical
-panako store */*.mp3
-
-#A text file with audio files can be used as well
-#The following searches for all mp3's (recursively) and
-#stores them in a text file
+bc. panako store audio.mp3 audio.flac video.mp4
 find . -name '*.mp3' > list.txt
-#Iterate the list
 panako store list.txt
+panako store STRATEGY=PANAKO album/*.wav
 
-h3(#delete). Remove fingerprints  - **@panako delete@**
+A text list contains one file path per line. Relative paths are resolved from the working directory. @store@ skips identifiers already indexed by default.
 
-This application removes fingerprints from the index. It essentially reverses the @store@ operation. The operation can be checked with @panako stats@
+h3(#delete). Remove fingerprints
 
-@panako delete test.mp3@
+Run @panako delete audio.mp3@ with the same strategy and fingerprint settings used when storing the recording. Keep the original file available. Deletion removes the indexed fingerprints, metadata and associated files in the active cache. @panako clear@ clears the selected storage and its active cache. Use dedicated data directories.
 
-The default key-value-store is backed by some kind of B-tree structure. Removing many elements from such structure might leave the tree in an unbalanced state, which results in worse performance. I am not sure about the performance implications of deletion for LMDB but it might be of interest to either rebuild the index or avoid deletion as much as possible. 
-
-
-h3(#query). Query for Matches - **@panako query@**
-
-The @query@ command extracts fingerprints from an audio frament and tries to match the fingerprints with the database. 
+h3(#query). Query for matches
 
 bc. panako query short_audio.mp3
+panako query STRATEGY=PANAKO NUMBER_OF_QUERY_RESULTS=1 excerpt.wav
 
-h3(#monitor). Monitor Stream for Matches - **@panako monitor@**
+The best match is reported first for each query. A query with no matches produces a row with @null@ for the match path and identifier. See the "output example":#test below.
 
-The @query@ command extracts fingerprints from a short audio frament and tries to match the fingerprints with the database. The incoming audio is, by default, chopped in parts of 25s with an overlap of 5s. So every @25-5=20s@ the database is queried and a result is printed to the command line.
+h3(#monitor). Monitor a long file
 
-bc. panako monitor [short_audio.mp3]
+bc. panako monitor recording.mp3
+panako monitor MONITOR_STEP_SIZE=15 MONITOR_OVERLAP=3 recording.mp3
 
-If no audio file is given, *the default microphone* is used as input.
+By default, Panako queries each complete 25-second window with 5 seconds of overlap. Windows start at 0, 20, 40 seconds and so on. The overlap must be nonnegative and smaller than the window length. A file shorter than one window produces no result rows. Use @query@ for short excerpts. Calling @monitor@ without a file shows help.
 
+h3(#stats). Print storage statistics
 
-h3(#stats). Print Storage Statistics - **@panako stats@**
+bc. panako stats
+panako stats 20
 
-The @stats@ command prints statistics about the stored fingerprints and the number of audio fragments. If an integer argument is given it keeps printing the stats every x seconds.
+The first command prints once. The second repeats every 20 seconds until interrupted.
 
-bc. panako stats # print stats once
-panako stats 20 # print stats every 20s 
+h3(#configuration). Configure Panako
 
+@panako config@ prints effective settings. Panako creates @config.properties@ beside the jar on first use, normally @~/.panako/config.properties@. Reinstalling preserves the file. To use a different file, specify @java -Dpanako.config=/path/to/config.properties -jar ~/.panako/panako.jar config@. The parent directory must exist.
 
-h3(#configuration). Print Configuration - **@panako config@**
+Command-line values override the file for one invocation. Missing keys use the defaults documented in @be.panako.util.Key@. Quote an entire argument containing spaces.
 
-The @config@ subapplication prints the configuration currently in use.
+bc. panako store file.mp3 CHECK_DUPLICATE_FILE_NAMES=FALSE
+panako config "OLAF_CACHE_FOLDER=/tmp/fingerprint cache"
 
-bc. panako config
+When evaluating changes to extraction settings, use a fresh database and cache. Set @OLAF_USE_CACHED_PRINTS=FALSE@ and @OLAF_CACHE_TO_FILE=FALSE@ to bypass cached prints and disable cache writes. The Panako equivalents use the @PANAKO_@ prefix.
 
-To override configuration values there are two options. The first option is to create a configuration file, by default at the following location: @~./panako/config.properties@. The configuration file is a properties text file. An commented configuration file should be included in the doc directory at @doc/config.properties@.
+Panako starts FFmpeg and ffprobe directly. @DECODER_PIPE_COMMAND@ must emit mono signed 16-bit little-endian PCM on stdout. Its placeholders are @%resource%@, @%sample_rate%@, @%channels%@, @%input_seeking%@ and @%number_of_seconds%@. The last expands to a duration option for a bounded clip. @AUDIO_DURATION_COMMAND@ should print seconds for @%resource%@. If probing fails, Panako measures the decoded audio. Quote individual template arguments that contain spaces. Shell pipelines, redirection and variable expansion are unsupported. Older @DECODER_PIPE_ENVIRONMENT@, @DECODER_PIPE_ENVIRONMENT_ARG@ and @DECODER_PIPE_LOG_FILE@ settings are ignored. Remove old command overrides to adopt the current defaults.
 
-The second option to override configuration values is by adding them to the arguments of the command line call as follows: 
+h3(#resolve). Resolve identifiers and inspect metadata
 
-bc. panako subapplication CONFIG_KEY=value
+bc. panako resolve 11266.mp3
+panako metadata 11266.mp3
 
-For example, if you do not want to check for duplicate files while building a fingerprint database the following can be done:
+The numeric stem of @11266.mp3@ gives identifier @11266@. For other filenames Panako hashes a sample of the file contents and falls back to the path if the hash is zero. @metadata@ prints the stored identifier, path, estimated duration, fingerprint count and fingerprints per second.
 
-bc. panako store file.mp3 CHECK_FOR_DUPLICATES=FALSE
+h3(#same). Compare two files in memory
 
-The configuration values provided as a command line argument have priority over the ones in the configuration file. If there is no value configured a default is used automatically. To find out which configuration options are available and their respective functions, consult the documented example configuration file @doc/config.properties@.. 
+bc. panako same first.mp3 second.mp3
 
-h3(#resolve). Resolve an identifier for a filename - **@panako resolve@**
+This uses a temporary in-memory Olaf index, regardless of the configured strategy. The percentage describes how many seconds in the matched interval contain fingerprint hits. It is not a probability.
 
-This application simply returns the identifier that is used internally for a filename. The following call returns for example @54657653@: 
+h3(#tools). Other commands
 
-@panako resolve test.mp3@
+* @panako print audio.mp3@ prints Olaf fingerprint records. Use @-ep@ for event points or @-sv@ for a spectrum. The Panako strategy prints a spectrum.
+* @panako load@ imports cached Olaf fingerprints and metadata into LMDB, skipping known identifiers.
+* @panako deduplication --file_hash *.mp3@ groups files by sampled hash. Without @--file_hash@ the command stores and monitors recordings.
+* @panako play audio.mp3@ checks playback through the configured decoder and an available audio device.
 
-The internal identifiers are currently defined using integers.
+h2(#test). Testing Panako
 
+The default build exercises both fingerprinting strategies with generated audio, FFmpeg and real LMDB indexes in temporary directories. The extended suite uses the "Panako test dataset":https://0110.be/releases/Panako/Panako-test-dataset/ with ten references, 25 excerpts and 25 over-the-air recordings. It checks matching and nonmatching files, identifiers and offsets. The first run downloads about 40 MiB to @caches/panako-dataset@ under the Gradle user home. Checksums are in @src/test/resources/dataset.sha256@.
 
-h3(#same). Prints how similar two audio files are - **@panako same@**
+bc. ./gradlew test
+./gradlew test --tests 'be.panako.tests.PackagedCliTest'
+./gradlew build -Pdataset
+./gradlew test -Pdataset --offline --rerun-tasks
 
-This application checks the similarity of two files. The percentage returned indicates the percentage of seconds for which fingerprints match between the first and second file. So 100% that matches are found in every second. A result of 30% still means that much of the audio matches. 
+For a different test runtime, keep the build JDK selected and supply an installed JDK to Gradle. CI runs the extended suite on Java 11, 17, 21, 25 and 27.
 
-@panako same first.mp3 second.mp3@
+bc. export RUNTIME_HOME=/path/to/jdk-11
+./gradlew build -Pdataset -PtestJava=11 -Dorg.gradle.java.installations.fromEnv=RUNTIME_HOME
 
-Note that this operation is performed in memory. Nothing changes on disk.
+The following example stores one reference and queries a 20-second excerpt. The last store column is audio duration divided by processing time. Timings vary with the hardware.
 
-h2(#test). Testing Panako 
+bc. panako store 11266.mp3
+index; length; audiofile; audio duration; fingerprinting duration; ratio
+1; 1; 11266.mp3; 00:01:37; 669.00 ms; 144.43
 
-There is a script provided to quickly test Panako with a small dataset. Note that you might need a new shell environment to use @panako@. To download the dataset you also need SoX and wget on your system.
+bc. panako query 11266_69s-89s.mp3
+Index; Total ; Query path;Query start (s);Query stop (s); Match path;Match id; Match start (s); Match stop (s); Match score; Time factor (%); Frequency factor(%); Seconds with match (%)
+1 ; 1 ; /root/audio/11266_69s-89s.mp3 ; 0.344 ; 19.736 ; /root/audio/11266.mp3 ; 11266 ; 69.264 ; 88.664 ; 623 ; 1.000 % ; 1.000 %; 0.95
 
-The test first downloads a set of songs from "Jamendo":https://www.jamendo.com/, a website with creative commons licensed music. Then it selects a random part of each downloaded song to use as a query. The query is modified by running an audio compressor followed by a random speed-up between 93% and 107%. Then Panako tries to match each query to the reference items.
+The 13 semicolon-separated fields describe the following values.
 
-bc. #brew install sox wget
-#apt-get install sox wget
-panako -v #prints version
-panako stats #db info
-cd resources/scripts/create_test_dataset
-ruby create_dataset.rb #make sure SoX is installed
-panako store STRATEGY=panako dataset/reference_items/*
-panako query STRATEGY=panako dataset/queries/*
+* *Index and total* identify the query within the batch. Results can arrive out of order with multiple workers.
+* *Query path, start and stop* locate the matching interval in the query, in seconds.
+* *Match path, identifier, start and stop* locate the corresponding interval in the reference, in seconds.
+* *Score* counts matching fingerprints for Olaf and Panako.
+* *Time and frequency factors* are ratios despite the historical percent signs in the CLI. A factor of 1.000 means unchanged speed or pitch.
+* *Seconds with match* is the fraction of the matched interval with hits. In this example 0.95 represents 95%.
 
-The output after running the store command should be similar to the following. The last column represents how many seconds of audio can be processed in a single second. On the device that ran the command about 80 seconds are processed in a single second.
+h3(#api). Calling Panako from Java
 
-bc. Index;Audiofile;Audio duration;Processing time;Audio duration/processing time
-1/5;1009601.wav;00:00:32;674.00 ms;47.12
-2/5;406015.wav;00:03:21;2.53 s;79.50
-3/5;557132.wav;00:04:24;3.25 s;81.18
-4/5;566726.wav;00:03:17;2.43 s;81.10
-5/5;946523.wav;00:04:39;3.55 s;78.5
+Use the executable jar on the classpath or the library jar with its runtime dependencies. Configure the strategy before the first @Strategy.getInstance()@ call. The instance is shared for the lifetime of the JVM.
 
-After running the query command the following should appear.
+bc. import be.panako.strategy.*;
+import be.panako.util.Config;
+import be.panako.util.Key;
+import java.util.Set;
+public class Identify {
+    public static void main(String[] args) {
+        Config.set(Key.STRATEGY, "OLAF");
+        Strategy strategy = Strategy.getInstance();
+        strategy.query(args[0], 1, Set.of(), new QueryResultHandler() {
+            public void handleQueryResult(QueryResult r) {
+                System.out.println(r.refIdentifier);
+            }
+            public void handleEmptyResult(QueryResult r) {
+                System.out.println("No match");
+            }
+        });
+    }
+}
 
-bc. Index; Total ; Query path;Query start (s);Query stop (s); Match path;Match id; Match start (s); Match stop (s); Match score; Time factor (%); Frequency factor(%); Seconds with match (%)
-1 ; 5 ; queries/1009601_17_100.wav ; 1.269 ; 12.925 ; reference_items/1009601.wav ; 1009601 ; 18.269 ; 29.925 ; 193 ; 1.001 % ; 1.000 %; 1.00
-4 ; 5 ; queries/566726_129_101.wav ; 0.885 ; 8.381 ; reference_items/566726.wav ; 566726 ; 129.893 ; 137.437 ; 127 ; 1.006 % ; 1.016 %; 1.00
-5 ; 5 ; queries/946523_208_103.wav ; 0.941 ; 11.909 ; reference_items/946523.wav ; 946523 ; 208.949 ; 220.245 ; 70 ; 1.031 % ; 1.016 %; 0.83
-3 ; 5 ; queries/557132_97_104.wav ; 0.925 ; 12.405 ; reference_items/557132.wav ; 557132 ; 97.933 ; 109.869 ; 173 ; 1.040 % ; 1.042 %; 1.00
-2 ; 5 ; queries/406015_182_97.wav ; 0.917 ; 9.109 ; reference_items/406015.wav ; 406015 ; 182.917 ; 190.853 ; 101 ; 0.972 % ; 0.976 %; 1.00
+Save the imports and class together in @Identify.java@. The jar manifest handles module access for @java -jar@. For classpath use, supply the LMDB options explicitly. On JDK 24 and later, also pass @--enable-native-access=ALL-UNNAMED@ to allow native library loading.
 
+bc. javac --release 11 -cp "$HOME/.panako/panako.jar" Identify.java
+java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED -cp ".:$HOME/.panako/panako.jar" Identify 11266_69s-89s.mp3
 
-To interpret the results, it helps to explain the output:
+h2(#benchmark). Benchmarking Panako
 
-* *Index* The index in the list of queries, note that the results might be out of order due to the multi-threaded nature of Panako.
-* *Total* The total number of queries being handled.
-* *Query path* The path of the query file
-* *Query start (s)* The matching part of the query with the reference starts at this point in the query. It is expressed in seconds.
-* *Query stop (s)* The matching part of the query with the reference stops at this point in the query. It is expressed in seconds.
-* *Match path* The path of the matching file.
-* *Match id* The internal identifier of the matching file. If the filename contains only digits then it equals the file name (as is the case here). Otherwise it is a hash of the filename.
-* *Match start (s)* The matching part of the query with the reference starts at this point in the reference. It is expressed in seconds.
-* *Match stop (s)* The matching part of the query with the reference stops at this point in the reference. It is expressed in seconds.
-* *Match score* The number of matching fingerprints between query and reference. The number of fingerprints per second can be calculated by dividing by the match duration.
-* *Time factor (%)* How much faster the query is with respect to the reference.
-* *Frequency factor(%)* How much higher in pitch the query is with respect to the reference. If the query is sped up the time factor is expected to be nearly equal to the frequency factor.
-* *Seconds with match (%)*  The number of seconds for which matches are found. If in each matching second a match is found, then this number is 1. A low ratio might indicate a false positive. 
+See the "benchmark script":./resources/scripts/benchmark/benchmark.rb and "benchmark instructions":./resources/scripts/benchmark/benchmark.textile.
 
-For the test queries the start of the match is encoded into the filename. Likewise for the speed-up factor and matching identifier. For example @queries/557132_97_104.wav@ expects to match the file with identifier @557132@ starting from second 97 at a speed up of 104%. When looking at the result this closely matches what is reported.
+h2(#docker). Panako and Docker
 
-See below for a "full evaluation of Panako":#eval. The evaluation tests retrieval rates for various factors of pitch-shifting, time-stretching, speed-up and some audio effects.
+Build from the repository root. The image compiles the local checkout on JDK 25 and runs the packaged jar on a Java 11 runtime with FFmpeg. Use paths relative to the mounted audio directory.
 
-h2(#test). Benchmarking Panako 
-
-To get an idea on the speed and scalability of panako, there is a "benchmark script":./resources/scripts/benchmark/benchmark.rb and some more "information on benchmarking panako and how to run the benchmark yourself":./resources/scripts/benchmark/benchmark.textile.
-
-h2(#docker). Panako and Docker 
-
-Panako can also be ran in a containerized environment. A @Dockerfile@ is provided which should both work on @x86_64@ as @aarch64@. To build the container and run commands the following should get you started. Note that the database with fingerprints is located on the host at @~/.panako/docker@:
-
-To access audio files relative paths are given with respect to the current directory on the host. Watch out with absolute (host) paths, these will not work correctly.
-
-bc. docker build -t panako:2.1 resources/scripts/
-mkdir -p $HOME/.panako/docker
-wget "https://filesamples.com/samples/audio/mp3/sample3.mp3"
-#Store and test if it is added to the database
-docker run -v $HOME/.panako/docker:/root/.panako/dbs -v $PWD:/root/audio panako:2.1 panako store sample3.mp3
-docker run -v $HOME/.panako/docker:/root/.panako/dbs panako:2.1 panako stats
-#change the algorithm to panako
-docker run -v $HOME/.panako/docker:/root/.panako/dbs -v $PWD:/root/audio panako:2.1 panako store STRATEGY=panako sample3.mp3
-docker run -v $HOME/.panako/docker:/root/.panako/dbs -v $PWD:/root/audio panako:2.1 panako query STRATEGY=panako sample3.mp3
+bc. docker build -f resources/scripts/Dockerfile -t panako:local .
+mkdir -p "$HOME/.panako/docker"
+docker run --rm -v "$HOME/.panako/docker:/root/.panako/dbs" -v "$PWD:/root/audio:ro" panako:local panako store 11266.mp3
+docker run --rm -v "$HOME/.panako/docker:/root/.panako/dbs" -v "$PWD:/root/audio:ro" panako:local panako query 11266_69s-89s.mp3
 
 h2(#read). Further Reading
 
@@ -318,7 +290,7 @@ h2(#eval). Evaluate Panako
 The directory @resources/scripts/evaluation@ contains scripts to reproduce the result found in the
 "Panako ISMIR 2021 abstract":https://archives.ismir.net/ismir2021/latebreaking/000039.pdf. The script follows this procedure:
 
-# The fingerprints are extracted and stored for each file in the data set.o download an openly available dataset
+# The fingerprints are extracted and stored for each file in the data set.
 # Query files are created from the Jamendo data set.
 # Panako is queried for each query file, results are logged
 # Results are parsed.
@@ -359,6 +331,6 @@ h2(#changelog). Changelog
 * A new set of helper scripts are added in the @scripts@ directory. They help with evaluation, parsing results, checking results, building panako, creating documentation,...
 * Changed the default panako location to ~/.panako, so users can install and use panako more easily (withouth need for sudo rights)
 
- <dt>Version 2.1</dt><dd>2022-05</dd> Changed the build system to "Gradle":https://gradle.org/, mainly to make upgrading dependencies more straightforward. The folder structure has been changed accordingly. The default JDK target has been changed to Java SE 17 (LTS). Panako now also supports Apple M1 targets.
+ <dt>Version 2.1</dt><dd>2022-05</dd> Changed the build system to "Gradle":https://gradle.org/, mainly to make upgrading dependencies more straightforward. The folder structure has been changed accordingly. Panako now also supports Apple M1 targets.
 
 

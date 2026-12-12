@@ -53,14 +53,14 @@ public final class AudioFileUtils {
     }
 
     /**
-     * Stream mono, signed little-endian 16-bit audio into a TarsosDSP processor.
-     * @param resource file or stream to decode
+     * Decode signed 16-bit mono PCM.
+     * @param resource file or stream
      * @param rate samples per second
-     * @param size samples per processing block
-     * @param overlap shared samples between adjacent blocks
-     * @param start start time in seconds
-     * @param length duration in seconds, or zero to read to the end
-     * @param processor processor receiving the decoded audio
+     * @param size samples per block
+     * @param overlap shared samples
+     * @param start offset in seconds
+     * @param length seconds, or zero to read to EOF
+     * @param processor receives decoded blocks
      */
     public static void decode(String resource, int rate, int size, int overlap, double start,
                               double length, AudioProcessor processor) {

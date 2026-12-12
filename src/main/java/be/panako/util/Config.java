@@ -46,11 +46,7 @@ import java.util.HashMap;
 import java.util.Properties;
 import java.util.prefs.Preferences;
 
-/**
- * Writes and read the configuration values to and from a properties file.
- * 
- * @author Joren Six
- */
+/** Settings from {@code -Dpanako.config} or {@code config.properties} beside the jar. */
 public class Config {
 	
 	/**
@@ -67,9 +63,7 @@ public class Config {
 	
 	private final Preferences preferenceStore;
 	
-	/**
-	 * Default constructor. Reads the configured values, or stores the defaults.
-	 */
+	/** Read settings or create the defaults. */
 	public Config(){
 		preferenceStore = Preferences.userNodeForPackage(Config.class);
 		try {
@@ -138,8 +132,8 @@ public class Config {
 	private static Config instance;
 
 	/**
-	 * Configuration is meant to be used as a Singleton.
-	 * @return Return the only instance of the configuration class.
+	 * Load settings on first use.
+	 * @return the shared configuration
 	 */
 	public static Config getInstance(){
 		if(instance == null){
@@ -149,9 +143,9 @@ public class Config {
 	}
 
 	/**
-	 * Read a configured value for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read a setting.
+	 * @param key setting
+	 * @return configured value or default
 	 */
 	public static String get(Key key){
 		//re read configuration
@@ -167,37 +161,36 @@ public class Config {
 	}
 
 	/**
-	 * Read a configured integer for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read an integer.
+	 * @param key setting
+	 * @return parsed value
 	 */
 	public static int getInt(Key key){
 		return Integer.parseInt(get(key));
 	}
 
 	/**
-	 * Read a configured float for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read a float.
+	 * @param key setting
+	 * @return parsed value
 	 */
 	public static float getFloat(Key key){
 		return Float.parseFloat(get(key));
 	}
 
 	/**
-	 * Read a configured boolean for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read a flag.
+	 * @param key setting
+	 * @return whether the value equals true, ignoring case
 	 */
 	public static boolean getBoolean(Key key){
 		return get(key).equalsIgnoreCase("true");
 	}
 	
 	/**
-	 * Sets a configuration value to use during the runtime of the application.
-	 * These configuration values are not persisted. To 
-	 * @param key The key to set.
-	 * @param value The value to use.
+	 * Override a setting in memory.
+	 * @param key setting
+	 * @param value replacement value
 	 */
 	public static void set(Key key, String value) {
 		HashMap<Key,String> store = getInstance().configrationStore;

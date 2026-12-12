@@ -20,10 +20,12 @@
 - [x] 04-tests — isolate state, exercise offline and real audio matching, CLI, storage and regressions across runtimes.
 - [x] 05-cli — exercise documented help, in-memory comparison, monitoring and print behavior, and fix inconsistencies.
 - [x] 06-packaging — verify the LTS builder, launcher, clean install, and a Docker image built from this checkout.
-- [ ] 07-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
-- [ ] Verify clean build, workflow, runtime matrix and final diff.
+- [x] 07-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
+- [x] Verify clean build, workflow, runtime matrix and final diff.
 
 ## Discovered
+
+- [x] Keep Javadoc short, with usage examples in the README. Check generated API pages and warnings.
 
 - [x] Align the Gradle test JVM with the jar module access flags. Both LMDB delete handlers read the store queue. Test actual removal and fix both.
 
@@ -35,12 +37,12 @@ None.
 
 ## Unconfirmed
 
-Hosted Actions requires a remote run. Check the workflow locally without publishing.
+Hosted Actions was not triggered. Verified the action references, ran actionlint and reproduced the build commands locally without publishing.
 
 ## Log
 
 - Original Gradle 7.2 compiled on Java 11. Gradle 9.9.4 starts on JDK 27.
-- Verified Gradle wrapper checksum, actionlint, action references and Temurin 27 availability. JDK 27 built the jar with class version 55, and Java 11 ran the installed jar. One Javadoc warning remains for the docs pass.
+- Verified Gradle wrapper checksum, actionlint, action references and Temurin 27 availability. JDK 27 built the jar with class version 55, and Java 11 ran the installed jar.
 - Fixture audit verified 60 downloads from https://0110.be/releases/Panako/Panako-test-dataset/ and all 35 local matches. Docs audit identified stale defaults, CLI examples, output units and help.
 - Switched from the LMDB fork to upstream 0.9.4, SLF4J 2.0.20 and JUnit 5.14.5. TarsosDSP 2.5, JGaborator 0.7 and Reflections 0.10.2 remain the published stable versions in the configured repositories. JUnit 5 retains Java 11 support.
 - Java 11 and 27 queried the same LMDB indexes and agreed on track 11266 at 69.264 s (Olaf) and 69.883 s (Panako). JDK 27 warns about LMDB's internal Unsafe use. Disabling it causes an initialization error.
@@ -50,4 +52,6 @@ Hosted Actions requires a remote run. Check the workflow locally without publish
 - The full dataset build passed on Java 11 and 17. Separate JVMs exercised actual shaded jar startup and cached store, duplicate detection, query, delete, no-match and second delete. The full five-runtime matrix is a separate final gate.
 - Full builds passed on Java 11, 17, 21, 25 and 27 using JDK 27, and in a Linux amd64 Temurin 27 container. CLI tests now cover help prefixes, isolated comparison, silence, metadata, identifier and monitor output. The offline suite passed after CLI cleanup.
 - Verified a JDK 25 build with the full Java 11 suite. The CI jobs now build on JDK 25 for LTS tests and JDK 27 for the current release. actionlint passed. The path-safe launcher preserved existing config and logs across reinstalls. The Linux arm64 Docker image built from this checkout and matched both strategies on Temurin 11 and FFmpeg 6.1.
-- The release script now prepares a local versioned directory. It no longer deletes remote directories. Copying a release requires an explicit destination. Validate local staging with the updated documentation.
+- The release script now prepares a local versioned directory. It no longer deletes remote directories. Copying a release requires an explicit destination. Local staging produced four jars, media, Javadoc and HTML. No files were uploaded.
+- Compiled the README example with --release 11 and ran it on Java 11 and 27. Both identified 11266. Checked config keys, HTML anchors, launcher examples and generated Javadoc pages. Shortened API comments and resolved the Javadoc warnings on JDK 25 and 27.
+- Final clean matrix with -Pdataset and --warning-mode fail passed on 11, 17, 21, 25 and 27. Each XML report set recorded 18 tests, zero failures, errors or skips. Logs showed 30 stores and 75 dataset queries per runtime. All base jar classes were Java 11 or older. Final diff checks passed.

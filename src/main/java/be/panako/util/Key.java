@@ -54,7 +54,7 @@ public enum Key{
 	MAX_FILE_SIZE(6000),
 	
 	/**
-	 * The step size while monitoring a long audio fragment, in seconds.
+	 * Length of each complete monitoring window in seconds.
 	 */
 	MONITOR_STEP_SIZE(25),
 
@@ -74,13 +74,13 @@ public enum Key{
 	AUDIO_DURATION_COMMAND("ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 -i %resource%"),
 
 	/**
-	 * The number of processors available to Panako. If zero (or less) all
+	 * Number of worker threads. If zero (or less) all
 	 * available processors are used.
 	 */
 	AVAILABLE_PROCESSORS("1"),
 	
 	/**
-	 * The strategy (algorithm) to use, OLAF|PANAKO|PCH.
+	 * Strategy class name without the suffix, e.g. OLAF, PANAKO or PitchClassHistogram.
 	 */
 	STRATEGY("OLAF"),
 

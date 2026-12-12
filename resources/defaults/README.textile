@@ -1,7 +1,7 @@
-h1. Panako - Defaults
+h1. Panako installation files
 
-This directory contains the default configuration for panako.
+* @panako@ launches @~/.panako/panako.jar@ with the logging configuration installed by @./gradlew install@.
+* @logging.properties@ controls Java logging under @~/.panako/log/@.
+* @config.properties@ illustrates optional overrides. @config_windows.properties@ illustrates quoted executable paths. Neither file is copied by the installer.
 
-* @config.properties@ contains default algorithm configuration
-* @logging.properties@ contains default logging configuration
-* @panako@ is the default startup bash script
+Panako writes the current @Key@ defaults beside the jar on first use. Run @panako config@ to inspect the effective settings. Reinstalling preserves the existing configuration and log settings.
