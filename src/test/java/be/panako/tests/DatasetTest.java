@@ -62,6 +62,14 @@ class DatasetTest {
                 ids.add(name.replace(".mp3", ""));
                 assertTrue(strategy.store(ref.toString(), name) > 0, name);
             }
+            if (panako) {
+                for (Path ref : references) {
+                    QueryResult result = query(strategy, ref);
+                    assertEquals(ref.getFileName().toString().replace(".mp3", ""), result.refIdentifier);
+                    assertTrue(result.percentOfSecondsWithMatches > 0 && result.percentOfSecondsWithMatches <= 1,
+                            ref + " coverage " + result.percentOfSecondsWithMatches);
+                }
+            }
             assertAll(mode, queries.stream().map(path -> (Executable) () -> check(strategy, path, ids)));
         } finally {
             if (panako) PanakoStorageKV.getInstance().close();
@@ -69,10 +77,8 @@ class DatasetTest {
         }
     }
 
-    private static void check(Strategy strategy, Path path, Set<String> ids) {
+    private static QueryResult query(Strategy strategy, Path path) {
         String name = path.getFileName().toString();
-        String id = name.split("_")[0];
-        int start = Integer.parseInt(name.split("_")[1].split("s")[0]);
         List<QueryResult> results = new ArrayList<>();
         strategy.query(path.toString(), 1, Set.of(), new QueryResultHandler() {
             public void handleQueryResult(QueryResult result) {
@@ -85,7 +91,14 @@ class DatasetTest {
             }
         });
         assertEquals(1, results.size(), name);
-        QueryResult result = results.get(0);
+        return results.get(0);
+    }
+
+    private static void check(Strategy strategy, Path path, Set<String> ids) {
+        String name = path.getFileName().toString();
+        String id = name.split("_")[0];
+        int start = Integer.parseInt(name.split("_")[1].split("s")[0]);
+        QueryResult result = query(strategy, path);
         // Repeated electronic loops in 1071559 make the offset ambiguous.
         boolean repeated = id.equals("1071559");
         if (!ids.contains(id) || (repeated && strategy instanceof OlafStrategy && result.refIdentifier == null)) {
