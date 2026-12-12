@@ -24,3 +24,26 @@ The absolute values might differ significantly from one machine to another and a
 !./panako_benchmark_results.svg(Benchmark results for Panako)!
 <small>Fig. Benchmark results for Constant-Q based algorithm. This algorithm, the main Panako algorithm and internally refered to as Panako, finds peaks in the Constant-Q domain and is robust to pitch, speed or tempo changes to some degree.</small>
 </div>
+
+h2. Compare two builds on the Panako test recordings
+
+Use @compare.py@ for a small, repeatable CLI comparison. The "measured results":./comparison.md include timing, memory and recognition checks. The larger FMA experiment above answers a different question about index size.
+
+Run from the repository root with Python 3.10 or later on macOS or Linux. Both @ffmpeg@ and @ffprobe@ must be on PATH. Set @JDK11@ and @CURRENT_JDK@ to the two JDK home directories. The current JDK builds the new jar, and JDK 11 builds the original Gradle 7.2 checkout.
+
+bc. baseline=$(mktemp -d)
+git archive f1248f7 | tar -x -C "$baseline"
+(cd "$baseline" && JAVA_HOME="$JDK11" ./gradlew shadowJar)
+JAVA_HOME="$CURRENT_JDK" ./gradlew clean build -Pdataset
+python3 resources/scripts/benchmark/compare.py \
+  --baseline "$baseline"/build/libs/*-all.jar \
+  --candidate build/libs/*-all.jar \
+  --java11 "$JDK11/bin/java" --current "$CURRENT_JDK/bin/java" \
+  --dataset "${GRADLE_USER_HOME:-$HOME/.gradle}/caches/panako-dataset" \
+  --output comparison.csv
+
+On Apple silicon the old jar needs a native LMDB library. Before running Python, extract the candidate's bundled library as follows and add @--native-dir "$baseline"@ to the Python command.
+
+bc. unzip -p build/libs/*-all.jar org/lmdbjava/native/aarch64-macos-none.so > "$baseline/liblmdb.dylib"
+
+Use a new output filename for each experiment. The script verifies the corpus, rotates execution order and writes one CSV row per trial. @--rounds@ defaults to three. Every trial starts with a new temporary home, jar directory and index. No user database is cleared or reused.

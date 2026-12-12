@@ -55,3 +55,13 @@ Hosted Actions was not triggered. Verified the action references, ran actionlint
 - The release script now prepares a local versioned directory. It no longer deletes remote directories. Copying a release requires an explicit destination. Local staging produced four jars, media, Javadoc and HTML. No files were uploaded.
 - Compiled the README example with --release 11 and ran it on Java 11 and 27. Both identified 11266. Checked config keys, HTML anchors, launcher examples and generated Javadoc pages. Shortened API comments and resolved the Javadoc warnings on JDK 25 and 27.
 - Final clean matrix with -Pdataset and --warning-mode fail passed on 11, 17, 21, 25 and 27. Each XML report set recorded 18 tests, zero failures, errors or skips. Logs showed 30 stores and 75 dataset queries per runtime. All base jar classes were Java 11 or older. Final diff checks passed.
+
+## 08-benchmark
+
+Compare master and the modernized jar before further performance changes. Keep databases temporary and leave the large-corpus scaling benchmark intact.
+
+- [x] Verify the 60 recordings and identical native LMDB library on Apple silicon.
+- [x] Run three rotations of master on Java 11 and the new jar on Java 11 and 27 for Olaf, Panako and Olaf over the air.
+- [x] Compare indexing, per-query time, peak memory, fingerprint counts and complete normalized results. Record the measurements and reproduction steps.
+
+All 27 trials agreed on 675 decisions and normalized rows within each workload. The 25 additional single-query runs showed a 102–127 ms startup saving with an external copy of the bundled library. See [measurements and controls](resources/scripts/benchmark/comparison.md).
