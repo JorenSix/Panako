@@ -99,7 +99,9 @@ A text list contains one file path per line. Relative paths are resolved from th
 
 h3(#delete). Remove fingerprints
 
-Run @panako delete audio.mp3@ with the same strategy and fingerprint settings used when storing the recording. Keep the original file available. Deletion removes the indexed fingerprints, metadata and associated files in the active cache. @panako clear@ clears the selected storage and its active cache. Use dedicated data directories.
+Run @panako delete audio.mp3@ with the same strategy and fingerprint settings used when storing the recording. Keep the original file available. Deletion removes the indexed fingerprints, metadata and associated files in the active cache.
+
+@panako clear@ empties the selected LMDB index and keeps the database files for reuse. In the active file cache it removes files named @<id>.tdb@ and @<id>_meta_data.txt@ for numeric resource IDs. Use dedicated data directories and stop other writers before clearing.
 
 h3(#query). Query for matches
 

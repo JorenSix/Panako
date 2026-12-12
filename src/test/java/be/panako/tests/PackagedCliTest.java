@@ -122,4 +122,29 @@ class PackagedCliTest {
         assertEquals("null", query(strategy, excerpt)[6]);
         assertTrue(run(strategy, "delete", ref).contains("skipped"));
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"OLAF", "PANAKO"})
+    void clearPreservesUnrelatedFilesAndAllowsReindexing(String name) throws Exception {
+        String strategy = "STRATEGY=" + name;
+        byte[] pcm = new byte[20 * 32000];
+        new Random(1357).nextBytes(pcm);
+        String ref = wave("314.wav", pcm, 0, pcm.length);
+        String excerpt = wave("excerpt.wav", pcm, 131072, 12 * 32000);
+        run(strategy, "store", ref);
+        assertEquals("314", query(strategy, excerpt)[6]);
+        String prefix = ".panako/dbs/" + name.toLowerCase(java.util.Locale.ROOT);
+        Path cache = home.resolve(prefix + "_cache");
+        Path note = Files.createFile(home.resolve(prefix + "_db/notes.txt"));
+        Path other = Files.createFile(cache.resolve("other.tdb"));
+        run(strategy, "clear");
+        assertAll(
+                () -> assertTrue(Files.exists(note)),
+                () -> assertTrue(Files.exists(other)),
+                () -> assertFalse(Files.exists(cache.resolve("314.tdb"))),
+                () -> assertFalse(Files.exists(cache.resolve("314_meta_data.txt"))),
+                () -> assertEquals("null", query(strategy, excerpt)[6]),
+                () -> assertFalse(run(strategy, "store", ref).contains("already stored")));
+        assertEquals("314", query(strategy, excerpt)[6]);
+    }
 }

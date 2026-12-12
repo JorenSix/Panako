@@ -66,4 +66,43 @@ class OlafStorageKVTest {
         assertEquals(6, hits.get(0).t);
         assertEquals(2, hits.get(0).resourceID);
     }
+
+    @Test
+    void cancellingAnotherBatchKeepsThisWorkersFingerprints() throws Exception {
+        db.addToStoreQueue(100, 1, 5);
+        var worker = java.util.concurrent.Executors.newSingleThreadExecutor();
+        try {
+            worker.submit(() -> {
+                db.addToStoreQueue(100, 2, 6);
+                db.clearStoreQueue();
+                db.processStoreQueue();
+            }).get();
+        } finally {
+            worker.shutdown();
+        }
+        db.processStoreQueue();
+        List<OlafHit> hits = query(0, Set.of());
+        assertEquals(1, hits.size());
+        assertEquals(1, hits.get(0).resourceID);
+    }
+
+    @Test
+    void failedQueryDoesNotReplayOnNextRequest() {
+        db.addToStoreQueue(100, 1, 5);
+        db.processStoreQueue();
+        db.addToQueryQueue(100);
+        assertThrows(UnsupportedOperationException.class,
+                () -> db.processQueryQueue(Map.of(), 0, Set.of()));
+        assertEquals(1, query(0, Set.of()).size());
+    }
+
+    @Test
+    void closedIndexReportsTransactionFailures() {
+        db.close();
+        db.addToStoreQueue(100, 1, 5);
+        assertAll(
+                () -> assertThrows(org.lmdbjava.Env.AlreadyClosedException.class, db::processStoreQueue),
+                () -> assertThrows(org.lmdbjava.Env.AlreadyClosedException.class, () -> db.getMetadata(1)),
+                () -> assertThrows(org.lmdbjava.Env.AlreadyClosedException.class, () -> db.deleteMetadata(1)));
+    }
 }

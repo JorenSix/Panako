@@ -40,6 +40,9 @@ import java.io.*;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -523,4 +526,22 @@ public final class FileUtils {
 
 	}
 
+
+	/**
+	 * Remove fingerprint and metadata files named by resource ID.
+	 * @param directory Active cache directory.
+	 */
+	public static void clearFingerprintCache(File directory) {
+		Pattern cacheName = Pattern.compile("-?[0-9]+(\\.tdb|_meta_data\\.txt)");
+		try (var files = Files.newDirectoryStream(directory.toPath())) {
+			for (Path file : files) {
+				if (cacheName.matcher(file.getFileName().toString()).matches()
+						&& Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+					Files.deleteIfExists(file);
+				}
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException("Could not clear cache " + directory, e);
+		}
+	}
 }

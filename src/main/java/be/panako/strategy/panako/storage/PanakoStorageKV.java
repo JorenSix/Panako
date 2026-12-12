@@ -39,7 +39,6 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -95,9 +94,9 @@ public class PanakoStorageKV implements PanakoStorage{
 	final Dbi<ByteBuffer> resourceMap;
 	final Env<ByteBuffer> env;
 	
-	final Map<Long,List<long[]>> storeQueue;
-	final Map<Long,List<long[]>> deleteQueue;
-	final Map<Long,List<Long>> queryQueue;
+	private final ThreadLocal<List<long[]>> storeQueue = ThreadLocal.withInitial(ArrayList::new);
+	private final ThreadLocal<List<long[]>> deleteQueue = ThreadLocal.withInitial(ArrayList::new);
+	private final ThreadLocal<List<Long>> queryQueue = ThreadLocal.withInitial(ArrayList::new);
 
 	/**
 	 * Create a new storage instance
@@ -125,9 +124,6 @@ public class PanakoStorageKV implements PanakoStorage{
 		final String resourceName = "panako_resource_map";		
 		resourceMap = env.openDbi(resourceName,DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY);
 		
-		storeQueue = new HashMap<Long,List<long[]>>();
-		deleteQueue = new HashMap<Long,List<long[]>>();
-		queryQueue = new HashMap<Long,List<Long>>();
 	}
 
 	/**
@@ -172,10 +168,7 @@ public class PanakoStorageKV implements PanakoStorage{
 		    	metadata.path = StandardCharsets.UTF_8.decode(fetchedVal).toString();
 		    	metadata.identifier =(int) resourceID;
 		    }
-		    txn.close();
 		    
-		}catch(Exception e) {
-			e.printStackTrace();
 		}
 		
 		return metadata;    
@@ -184,65 +177,43 @@ public class PanakoStorageKV implements PanakoStorage{
 
 	public void addToStoreQueue(long fingerprintHash, int resourceIdentifier, int t1,int f1) {
 		long[] data = {fingerprintHash,resourceIdentifier,t1,f1};
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			storeQueue.put(threadID, new ArrayList<long[]>());
-		storeQueue.get(threadID).add(data);
+		storeQueue.get().add(data);
 	}
 	
 
 	public void processStoreQueue() {
-		if (storeQueue.isEmpty())
-			return;
-		
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			return;
-		
-		List<long[]> queue = storeQueue.get(threadID);
+		List<long[]> queue = storeQueue.get();
+		storeQueue.remove();
 		
 		if (queue.isEmpty())
 			return;
 		
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
-			
-			final ByteBuffer key = ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-		    final ByteBuffer val = ByteBuffer.allocateDirect(3*4);
-		    
-		      // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = fingerprints.openCursor(txn);
-		      
-		      for(long[] data : queue) {
-		    	  key.putLong(data[0]).flip();
-		    	  val.putInt((int) data[1]).putInt((int) data[2]).putInt((int) data[3]).flip();
-		    	  
-		    	  c.put(key, val);
-
-		    	  key.clear();
-		    	  val.clear();
-		      }  
-		            
-		      c.close();
-		      txn.commit();
-		      queue.clear();
-		    }catch (Exception e) {
-		    	e.printStackTrace();
-		    }
+			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+			ByteBuffer value = ByteBuffer.allocateDirect(3 * Integer.BYTES);
+			try (Cursor<ByteBuffer> cursor = fingerprints.openCursor(txn)) {
+				for (long[] data : queue) {
+					key.clear().putLong(data[0]).flip();
+					value.clear();
+					for (int i = 1; i < data.length; i++) value.putInt((int) data[i]);
+					cursor.put(key, value.flip());
+				}
+			}
+			txn.commit();
+		}
 	}
 
 	@Override
 	public void addToDeleteQueue(long fingerprintHash, int resourceIdentifier, int t1,int f1) {
 		long[] data = {fingerprintHash,resourceIdentifier,t1,f1};
-		long threadID = Thread.currentThread().getId();
-		if(!deleteQueue.containsKey(threadID))
-			deleteQueue.put(threadID, new ArrayList<long[]>());
-		deleteQueue.get(threadID).add(data);
+		deleteQueue.get().add(data);
 	}
 
 	@Override
 	public void processDeleteQueue() {
-		List<long[]> queue = deleteQueue.get(Thread.currentThread().getId());
-		if (queue == null || queue.isEmpty()) return;
+		List<long[]> queue = deleteQueue.get();
+		deleteQueue.remove();
+		if (queue.isEmpty()) return;
 
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
 			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
@@ -254,16 +225,12 @@ public class PanakoStorageKV implements PanakoStorage{
 				fingerprints.delete(txn, key, value.flip());
 			}
 			txn.commit();
-			queue.clear();
 		}
 	}
 
 	@Override
 	public void addToQueryQueue(long queryHash) {
-		long threadID = Thread.currentThread().getId();
-		if(!queryQueue.containsKey(threadID))
-			queryQueue.put(threadID, new ArrayList<Long>());
-		queryQueue.get(threadID).add(queryHash);
+		queryQueue.get().add(queryHash);
 	}
 
 	@Override
@@ -274,21 +241,14 @@ public class PanakoStorageKV implements PanakoStorage{
 	@Override
 	public void processQueryQueue(Map<Long,List<PanakoHit>> matchAccumulator,int range,Set<Integer> resourcesToAvoid) {
 		
-		if (queryQueue.isEmpty())
-			return;
-		
-		long threadID = Thread.currentThread().getId();
-		if(!queryQueue.containsKey(threadID))
-			return;
-		
-		List<Long> queue = queryQueue.get(threadID);
+		List<Long> queue = queryQueue.get();
+		queryQueue.remove();
 		
 		if (queue.isEmpty())
 			return;
 		
-		try (Txn<ByteBuffer> txn = env.txnRead()) {
-			  // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = fingerprints.openCursor(txn);
+		try (Txn<ByteBuffer> txn = env.txnRead();
+		     Cursor<ByteBuffer> c = fingerprints.openCursor(txn)) {
 		      
 		      final ByteBuffer keyBuffer = ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
 		      
@@ -353,9 +313,6 @@ public class PanakoStorageKV implements PanakoStorage{
 				      }
 			      }
 		      }
-		      c.close();
-		      txn.commit();
-		      queue.clear();
 		}
 		
 	}
@@ -382,12 +339,10 @@ public class PanakoStorageKV implements PanakoStorage{
 		      System.out.printf("> File size of the databases:   %dMB\n", dbSizeInMB);
 		      System.out.printf("=========================\n\n");
 	      }
-	      txn.close();     
 	    }
 	    
-	    try (Txn<ByteBuffer> txn = env.txnRead()) {
-			  // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = resourceMap.openCursor(txn);
+	    try (Txn<ByteBuffer> txn = env.txnRead();
+		     Cursor<ByteBuffer> c = resourceMap.openCursor(txn)) {
 		      
 		      final ByteBuffer keyBuffer = ByteBuffer.allocateDirect(8);
 		      keyBuffer.putLong(0l).flip();
@@ -443,47 +398,28 @@ public class PanakoStorageKV implements PanakoStorage{
 		      System.out.printf("> Max prints per second: %5.1ffp/s '%s'\n",maxPrintsPerSecond,maxPrintsPerSecondPath);
 		      System.out.printf("=========================\n\n");
 		      
-		      c.close();
-		      txn.close();
 	    }
 	}
 
 	@Override
-	public void deleteMetadata(long resourceID) {	
+	public void deleteMetadata(long resourceID) {
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
-			
-			final ByteBuffer key = ByteBuffer.allocateDirect(8);
+			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES);
 			key.putLong(resourceID).flip();
-			
-			final ByteBuffer found = resourceMap.get(txn, key);
-			if(found !=null) {
-				resourceMap.delete(txn, key);
-			}else {
-				//not found, not deleted
-			}
-			
-		    txn.commit();
-		 
-	    }catch (Exception e) {
-	    	e.printStackTrace();
-	    }
+			resourceMap.delete(txn, key);
+			txn.commit();
+		}
 	}
 
+	@Override
 	public void clear() {
-		fingerprints.close();
-		resourceMap.close();
-		env.close();
-		
-		String folder = Config.get(Key.PANAKO_LMDB_FOLDER);
-		folder = FileUtils.expandHomeDir(folder);
-		
-		if(!FileUtils.exists(folder))
-			return;
-	
-		for(File f : new File(folder).listFiles()) {
-			FileUtils.rm(f.getAbsolutePath());
-			System.out.println("Removed " + f.getAbsolutePath());
+		try (Txn<ByteBuffer> txn = env.txnWrite()) {
+			fingerprints.drop(txn, false);
+			resourceMap.drop(txn, false);
+			txn.commit();
 		}
-		
+		storeQueue.remove();
+		deleteQueue.remove();
+		queryQueue.remove();
 	}
 }

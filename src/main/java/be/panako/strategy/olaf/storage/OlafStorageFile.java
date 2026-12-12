@@ -37,11 +37,9 @@ package be.panako.strategy.olaf.storage;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.logging.Logger;
 
 import be.panako.util.Config;
 import be.panako.util.FileUtils;
@@ -51,7 +49,6 @@ import be.panako.util.Key;
  * Stores fingerprints to a file. It is mainly used to cache fingerprint extraction results.
  */
 public class OlafStorageFile implements OlafStorage {
-	private final static Logger LOG = Logger.getLogger(OlafStorageFile.class.getName());
 	
 	/**
 	 * The single instance of the storage.
@@ -80,7 +77,7 @@ public class OlafStorageFile implements OlafStorage {
 	}
 	
 	
-	final Map<Long,List<long[]>> storeQueue;
+	private final ThreadLocal<List<long[]>> storeQueue = ThreadLocal.withInitial(ArrayList::new);
 	final File storeDir;
 
 	/**
@@ -98,7 +95,6 @@ public class OlafStorageFile implements OlafStorage {
 		
 		storeDir = new File(folder);
 		
-		storeQueue = new HashMap<Long,List<long[]>>();
 	}
 
 
@@ -129,10 +125,7 @@ public class OlafStorageFile implements OlafStorage {
 	@Override
 	public void addToStoreQueue(long fingerprintHash, int resourceIdentifier, int t1) {
 		long[] data = {fingerprintHash,resourceIdentifier,t1};
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			storeQueue.put(threadID, new ArrayList<long[]>());
-		storeQueue.get(threadID).add(data);
+		storeQueue.get().add(data);
 	}
 
 	/**
@@ -161,11 +154,8 @@ public class OlafStorageFile implements OlafStorage {
 	 * @return The string representing the hashes.
 	 */
 	public String storeQueueToString( ) {
-		if(storeQueue.isEmpty()) return null;
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID)) return null;
-		
-		List<long[]> queue = storeQueue.get(threadID);
+		List<long[]> queue = storeQueue.get();
+		storeQueue.remove();
 		
 		if (queue.isEmpty()) return null;
 		
@@ -174,11 +164,8 @@ public class OlafStorageFile implements OlafStorage {
 
 	@Override
 	public void processStoreQueue() {
-		if(storeQueue.isEmpty()) return;
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID)) return;
-		
-		List<long[]> queue = storeQueue.get(threadID);
+		List<long[]> queue = storeQueue.get();
+		storeQueue.remove();
 		
 		if (queue.isEmpty()) return;
 		
@@ -192,7 +179,7 @@ public class OlafStorageFile implements OlafStorage {
 
 	@Override
 	public void clearStoreQueue() {
-
+		storeQueue.remove();
 	}
 
 	@Override
@@ -240,13 +227,7 @@ public class OlafStorageFile implements OlafStorage {
 
 	@Override
 	public void clear() {
-		if(!FileUtils.exists(storeDir.getAbsolutePath()))
-			return;
-		File[] filesToDelete = storeDir.listFiles();
-		for(File f : filesToDelete) {
-			FileUtils.rm(f.getAbsolutePath());
-		}
-		LOG.info(String.format("Removed %d files from file storage",filesToDelete.length));
+		storeQueue.remove();
+		FileUtils.clearFingerprintCache(storeDir);
 	}
 }
-

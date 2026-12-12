@@ -65,3 +65,17 @@ Compare master and the modernized jar before further performance changes. Keep d
 - [x] Compare indexing, per-query time, peak memory, fingerprint counts and complete normalized results. Record the measurements and reproduction steps.
 
 All 27 trials agreed on 675 decisions and normalized rows within each workload. The 25 additional single-query runs showed a 102–127 ms startup saving with an external copy of the bundled library. See [measurements and controls](resources/scripts/benchmark/comparison.md).
+
+## 09-storage
+
+Audit both LMDB implementations. Keep native loading and the on-disk format unchanged.
+
+- [x] Check transaction lifetimes, worker isolation and error propagation. Reproduce failures using temporary indexes.
+- [x] Fix confirmed defects with regression tests for both strategies.
+- [x] Verify on Java 11 and 27 with the dataset and review the diff.
+
+### Discovered
+- Five failing regression cases confirmed stale Olaf results after clear, unrelated file loss in the Panako index and both caches, cross-worker cancellation, failed query replay and swallowed LMDB errors. All runs used temporary directories.
+- Both strategies now clear their named databases transactionally and filter cache entries by resource filename. Each worker drains only its own queues. LMDB failures propagate and cursors close on exceptions.
+- Full offline dataset builds passed on Java 11 and 27 with 24 tests each, no skips and no failures. The Java 27 CLI matched the benchmark fingerprints and normalized rows across all 75 queries. Diff checks passed.
+- LMDBJava 0.9.4 still emits a Java 27 Unsafe warning. Native library loading and storage formats are unchanged. Cache changes and LMDB transactions remain separate operations.
