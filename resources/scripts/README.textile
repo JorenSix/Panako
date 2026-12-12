@@ -7,7 +7,7 @@ The scripts handle these tasks
 
 * Building and releasing Panako
 * Textile readme to HTML
-* Prepare the dependency JAR files for inclusion in a fat jar
+* Prepare local release files with @release.bash@. The script runs the full dataset build and requires Ruby with RedCloth. Set @PANAKO_RELEASE_DESTINATION@ only for an intentional scp upload.
 * Prepend the source files with a common header
 * Test dataset creation
 * Automatic evaluation

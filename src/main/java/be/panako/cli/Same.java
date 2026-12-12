@@ -39,8 +39,6 @@ import java.util.HashSet;
 import be.panako.strategy.QueryResult;
 import be.panako.strategy.QueryResultHandler;
 import be.panako.strategy.olaf.OlafStrategy;
-import be.panako.util.Config;
-import be.panako.util.Key;
 
 /**
  * A command line application to check whether two audio files contain duplicate material.
@@ -63,12 +61,7 @@ class Same extends Application{
 	}
 	
 	private void same(String first,String other) {
-		OlafStrategy olaf = (OlafStrategy) OlafStrategy.getInstance();
-		
-		//use in memory data storage
-		Config.set(Key.OLAF_STORAGE,"MEM");
-		Config.set(Key.PANAKO_STORAGE,"MEM");
-		
+		OlafStrategy olaf = OlafStrategy.inMemory();
 		olaf.store(first, "first");
 		
 		QueryResultHandler handler = new QueryResultHandler() {
@@ -86,7 +79,7 @@ class Same extends Application{
 
 	@Override
 	public String description() {
-		return "Returns a probability estimating whether two files contain the same audio\n\t";
+		return "Compares two files in memory with Olaf and reports the percentage of matched seconds.";
 	}
 
 	@Override

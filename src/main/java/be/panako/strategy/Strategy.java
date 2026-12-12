@@ -36,109 +36,113 @@
 
 package be.panako.strategy;
 
+import java.io.File;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import be.panako.util.AudioFileUtils;
 
 import org.reflections.Reflections;
 
 import be.panako.util.Config;
 import be.panako.util.Key;
 
-/**
- * The main interface to an acoustic fingerprinting strategy or algorithm. The main tasks are to store, query, delete audio files.
- */
+/** Indexes audio and matches queries against stored fingerprints. */
 public abstract class Strategy {
 
-	/**
-	 * Default constructor
-	 */
+	/** Creates a strategy. */
 	public  Strategy(){}
 
 	/**
-	 * Store an audio file in the data store. The name of the resource is used to extract a
-	 * numerical identifier. The description is arbitrary.
-	 * @param resource The audio resource.
-	 * @param description An arbitrary description.
-	 * @return The number of seconds of processed audio.
+	 * Index a recording.
+	 * @param resource audio path
+	 * @param description recording label
+	 * @return estimated duration in seconds
 	 */
 	public abstract double store(String resource, String description);
 
 	/**
-	 * Remove an audio file from the data store. The name of the resource is used to extract a
-	 * numerical identifier.
-	 * @param resource The path name of the audio resource.
-	 * @return The duration of the audio in seconds.
+	 * Remove a recording and its fingerprints.
+	 * @param resource audio path
+	 * @return estimated duration in seconds
 	 */
 	public abstract double delete(String resource);
 
 	/**
-	 * Query the index for matches.
-	 * @param query The path name of the query audio file
-	 * @param maxNumberOfResults The maximum results to return.
-	 *                              E.g. 1, to only return the best result, 10 to return the best 10.
-	 * @param avoid A set of identifiers to ignore in the result set.
-	 *                 E.g. for deduplication it might be of interest to ignore the query itself
-	 * @param handler A handler to process the results.
+	 * Find matches, highest score first.
+	 * @param query audio path
+	 * @param maxNumberOfResults result limit
+	 * @param avoid excluded IDs
+	 * @param handler receives matches or an empty result
 	 */
 	public abstract void query(String query, int maxNumberOfResults,Set<Integer> avoid, QueryResultHandler handler);
 
 	/**
-	 * The query is chopped up in parts of a configurable length (e.g. 20 seconds). Each part is matched with the
-	 * index.
-	 * @param query The path name of the query audio file
-	 * @param maxNumberOfResults The maximum results to return.
-	 *                              E.g. 1, to only return the best result, 10 to return the best 10.
-	 * @param avoid A set of identifiers to ignore in the result set.
-	 *                 E.g. for deduplication it might be of interest to ignore the query itself
-	 * @param handler A handler to process the results.
+	 * Query each complete window of a recording.
+	 * @param query audio path
+	 * @param maxNumberOfResults limit per window
+	 * @param avoid excluded IDs
+	 * @param handler receives results per window
 	 */
 	public abstract void monitor(String query,int maxNumberOfResults,Set<Integer> avoid,QueryResultHandler handler);
 	
 	/**
-	 * Are there fingerprints for this resource already stored in the database?
-	 * @param resource The name of the resource.
-	 * @return True if the resource is already treated. False otherwise.
+	 * Visit complete monitoring windows.
+	 * @param query audio path
+	 * @param window receives start and length in seconds
+	 */
+	protected static void forEachWindow(String query, BiConsumer<Integer, Integer> window) {
+		int overlap = Config.getInt(Key.MONITOR_OVERLAP);
+		int length = Config.getInt(Key.MONITOR_STEP_SIZE);
+		if (overlap < 0 || overlap >= length) {
+			throw new IllegalArgumentException("Require 0 <= MONITOR_OVERLAP < MONITOR_STEP_SIZE");
+		}
+		double duration = AudioFileUtils.audioFileDurationInSeconds(new File(query));
+		for (int start = 0; start + length <= duration; start += length - overlap) {
+			window.accept(start, length);
+		}
+	}
+
+	/**
+	 * Check index membership.
+	 * @param resource audio path
+	 * @return whether the identifier is indexed
 	 */
 	public abstract boolean hasResource(String resource);
-	
+
 	/**
-	 * Check if the storage system is available.
-	 *
-	 * @return True if the storage is available, false otherwise.
+	 * Check storage availability.
+	 * @return true if ready
 	 */
 	public abstract boolean isStorageAvailable();
 	
-	/**
-	 * Print some storage statistics.
-	 */
+	/** Print index statistics. */
 	public abstract void printStorageStatistics();
 	
 
 	private static Strategy strategy;
 
 	/**
-	 * Returns an instance of the configured strategy. Using reflection it creates a list of 'Strategy' implementers
-	 * and checks if the configured strategy can be found. <br>
-	 * E.g. for the configured value "Panako" there needs to be a "PanakoStrategy" class implementing Strategy.
-	 *
-	 * @return An instance of the strategy.
+	 * Select the configured strategy on first use.
+	 * @return the shared strategy
+	 * @throws IllegalArgumentException for an unknown strategy
 	 */
-	public static Strategy getInstance(){
+	public static synchronized Strategy getInstance(){
 		if(strategy == null){
 			Reflections reflections = new Reflections("be.panako.strategy");
 			Set<Class<? extends Strategy>> modules =   reflections.getSubTypesOf(be.panako.strategy.Strategy.class);
 			String configuredStrategyName = Config.get(Key.STRATEGY);
 			
-			for(Class<? extends Strategy> module : modules) {
-				try {
-					if(configuredStrategyName.equalsIgnoreCase(Strategy.classToName(module))) {
-						strategy = ((Strategy) module.getDeclaredConstructor().newInstance());
+			for (Class<? extends Strategy> module : modules) {
+				if (configuredStrategyName.equalsIgnoreCase(classToName(module))) {
+					try {
+						strategy = module.getDeclaredConstructor().newInstance();
 						break;
+					} catch (ReflectiveOperationException e) {
+						throw new IllegalStateException("Cannot initialize strategy " + configuredStrategyName, e);
 					}
-				} catch (Exception e) {
-					//should not happen, instantiation should not be a problem
-					e.printStackTrace();
 				}
 			}
+			if (strategy == null) throw new IllegalArgumentException("Unknown strategy " + configuredStrategyName);
 		}
 		return strategy;
 	}
@@ -155,32 +159,28 @@ public abstract class Strategy {
 	}
 
 	/**
-	 * Returns an internal identifier, probably an integer, for a given filename. 
-	 * @param filename the name of the file to resolve.
-	 * @return An internal identifier, probably an integer, for a given filename.
+	 * Resolve a recording.
+	 * @param filename audio path
+	 * @return internal identifier
 	 */
 	public abstract String resolve(String filename);
 
 
 	/**
-	 * Print the fingerprints to a human readable format or to an output compatible with
-	 * Sonic Visualizer. Mainly used for caching or debugging.
-	 *
-	 * @param path                  the name of the file to resolve.
-	 * @param sonicVisualizerOutput True if the output needs to be compatible with sonic visualizer
-	 * @param printOnlyEPs
+	 * Print extracted fingerprints.
+	 * @param path audio path
+	 * @param sonicVisualizerOutput use spectrum output
+	 * @param printOnlyEPs print only Olaf event points
 	 */
 	public abstract void print(String path, boolean sonicVisualizerOutput, boolean printOnlyEPs);
 
-	/**
-	 * Clear <b>all</b> information from the key value store
-	 */
+	/** Remove all entries from the active storage. */
 	public abstract void clear();
 
 	/**
-	 * Return the meta-data for a stored resource
-	 * @param path The path of the resource
-	 * @return The meta-data string
+	 * Look up an indexed recording.
+	 * @param path audio path
+	 * @return formatted metadata
 	 */
 	public abstract String metadata(String path);
 

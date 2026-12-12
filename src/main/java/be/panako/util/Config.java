@@ -41,17 +41,12 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.UnsupportedEncodingException;
-import java.net.URLDecoder;
+import java.net.URISyntaxException;
 import java.util.HashMap;
 import java.util.Properties;
 import java.util.prefs.Preferences;
 
-/**
- * Writes and read the configuration values to and from a properties file.
- * 
- * @author Joren Six
- */
+/** Settings from {@code -Dpanako.config} or {@code config.properties} beside the jar. */
 public class Config {
 	
 	/**
@@ -68,22 +63,17 @@ public class Config {
 	
 	private final Preferences preferenceStore;
 	
-	/**
-	 * Default constructor. Reads the configured values, or stores the defaults.
-	 */
+	/** Read settings or create the defaults. */
 	public Config(){
-		String path = Config.class.getProtectionDomain().getCodeSource().getLocation().getPath();
-		String decodedPath = "";
 		preferenceStore = Preferences.userNodeForPackage(Config.class);
-		
 		try {
-			decodedPath = URLDecoder.decode(path, "UTF-8");
-		} catch (UnsupportedEncodingException e) {
-			// TODO Auto-generated catch block
-			e.printStackTrace();
+			File location = new File(Config.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+			File defaults = new File(location.getParentFile(), "config.properties");
+			configrationFileName = System.getProperty("panako.config", defaults.getAbsolutePath());
+		} catch (URISyntaxException e) {
+			throw new IllegalStateException("Invalid Panako code location", e);
 		}
-		configrationFileName = new File(new File(decodedPath).getParent(),"config.properties").getAbsolutePath();
-			
+
 		configrationStore = new HashMap<Key, String>();
 		if(!FileUtils.exists(configrationFileName)){
 			writeDefaultConfigration();
@@ -96,11 +86,8 @@ public class Config {
 	 */
 	private void readConfigration() {
 		Properties prop = new Properties();
-    	try {
-            //Loads a properties file.
-    		FileInputStream inputstream = new FileInputStream(configrationFileName);
+		try (FileInputStream inputstream = new FileInputStream(configrationFileName)) {
     		prop.load(inputstream);
-    		inputstream.close();
     		for(Key key : Key.values()){
 				String configuredValue = prop.getProperty(key.name());
 				configrationStore.put(key, configuredValue);				
@@ -112,37 +99,18 @@ public class Config {
 
 	private void writeDefaultConfigration(){
 		Properties prop = new Properties();
-		try {
+		try (FileOutputStream output = new FileOutputStream(configrationFileName)) {
 			//Set the default properties value.
 			for(Key key : Key.values()){
 				prop.setProperty(key.name(), key.defaultValue);
 			}
 			//Save the properties to the configuration file.
-			prop.store(new FileOutputStream(configrationFileName), null);
+			prop.store(output, null);
 		} catch (IOException ex) {
 			ex.printStackTrace();
 	    }
 	}
 	
-	/*
-	 * Write the current configuration values to disk.
-	
-	public void saveCurrentConfigration(){
-		Properties prop = new Properties();
-		try {
-			//Set the default properties value.
-			for(Key key : Key.values()){
-				prop.setProperty(key.name(), Config.get(key));
-			}
-			//Save the properties to the configuration file.
-			prop.store(new FileOutputStream(configrationFileName), null);
-		} catch (IOException ex) {
-			ex.printStackTrace();
-	    }
-	}
-	 */
-
-
 	/**
 	 * Write a value to the configuration storage
 	 * @param preferenceKey the configuration key
@@ -164,8 +132,8 @@ public class Config {
 	private static Config instance;
 
 	/**
-	 * Configuration is meant to be used as a Singleton.
-	 * @return Return the only instance of the configuration class.
+	 * Load settings on first use.
+	 * @return the shared configuration
 	 */
 	public static Config getInstance(){
 		if(instance == null){
@@ -175,9 +143,9 @@ public class Config {
 	}
 
 	/**
-	 * Read a configured value for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read a setting.
+	 * @param key setting
+	 * @return configured value or default
 	 */
 	public static String get(Key key){
 		//re read configuration
@@ -193,37 +161,36 @@ public class Config {
 	}
 
 	/**
-	 * Read a configured integer for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read an integer.
+	 * @param key setting
+	 * @return parsed value
 	 */
 	public static int getInt(Key key){
 		return Integer.parseInt(get(key));
 	}
 
 	/**
-	 * Read a configured float for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read a float.
+	 * @param key setting
+	 * @return parsed value
 	 */
 	public static float getFloat(Key key){
 		return Float.parseFloat(get(key));
 	}
 
 	/**
-	 * Read a configured boolean for a certain key
-	 * @param key the configuration key
-	 * @return The value associated to the configuration key or the default value associated to the key.
+	 * Read a flag.
+	 * @param key setting
+	 * @return whether the value equals true, ignoring case
 	 */
 	public static boolean getBoolean(Key key){
 		return get(key).equalsIgnoreCase("true");
 	}
 	
 	/**
-	 * Sets a configuration value to use during the runtime of the application.
-	 * These configuration values are not persisted. To 
-	 * @param key The key to set.
-	 * @param value The value to use.
+	 * Override a setting in memory.
+	 * @param key setting
+	 * @param value replacement value
 	 */
 	public static void set(Key key, String value) {
 		HashMap<Key,String> store = getInstance().configrationStore;

@@ -34,96 +34,48 @@
 
 package be.panako.strategy;
 
-/**
- * A data class representing a query result
- */
+/** A match or empty result. All times are in seconds. */
 public class QueryResult {
 
-	/**
-	 * The path of the query
-	 */
+	/** Query file or window. */
 	public final String queryPath;
-	/**
-	 * The start of the match in the query, in seconds.
-	 */
+	/** Match start in the query. */
 	public final double queryStart;
-	/**
-	 * The end of the match in the query, in seconds.
-	 */
+	/** Match end in the query. */
 	public final double queryStop;
 	
 	//ref info
-	/**
-	 * The internal identifier of the matching audio
-	 */
+	/** Matched ID, or null. */
 	public final String refIdentifier;
-	/**
-	 * The path of the matching audio
-	 */
+	/** Matched file, or null. */
 	public final String refPath;
-	/**
-	 * The start of the match in the reference audio, in seconds.
-	 */
+	/** Match start in the reference. */
 	public final double refStart;
-	/**
-	 * The end of the match in the reference audio, in seconds.
-	 */
+	/** Match end in the reference. */
 	public final double refStop;
 	
-	//match info
-	/**
-	 * The start of the match in the reference audio, in seconds.
-	 */
+	/** Number of matching fingerprints for Olaf and Panako, or -1 for no match. */
 	public final double score;
-	/**
-	 * The amount of time stretching that needs to be applied to the query to match the reference audio.
-	 *
-	 */
+	/** Time ratio. A value of 1.0 indicates unchanged speed. */
 	public final double timeFactor;
-	/**
-	 * The amount of pitch shifting that needs to be applied to the query to match the reference audio.
-	 * A percentage which is expected to be between 0.8 and 1.2
-	 */
+	/** Frequency ratio. A value of 1.0 indicates unchanged pitch. */
 	public final double frequencyFactor;
-	/**
-	 * If the match has a duration of 10 seconds but only the first and last second contain all the matches,
-	 * this indicates an unreliable match. 2/10 = 0.2 would be the percentage.
-	 * If all seconds also have matches then it is 1.0.
-	 */
+	/** Fraction of matched seconds containing hits. */
 	public final double percentOfSecondsWithMatches;
-	
+
 	/**
-	 * Create a new query result data class.
-	 *
-	 * @param queryPath
-	 * 			  The path of a query
-	 * @param queryStart
-	 *            The start time offset in the query. The match is found at
-	 *            <code>queryTimeOffsetStart+time</code>.
-	 * @param queryStop
-	 *            The stop time offset of the query.
-	 * @param refPath
-	 *            The path of the reference stored in the database.
-	 * @param refIdentifier
-	 *            The internal identifier of the matched audio
-	 * @param score
-	 *            The score for the match
-	 * @param refStart
-	 *            The starting position in the matched audio, in seconds.
-	 * @param refStop
-	 *            The stopping position in the matched audio, in seconds.
-	 * @param timeFactor
-	 *            The factor (percentage) of change in time. 110 means 10%
-	 *            speedup compared to the reference. 90 means 10% slower than
-	 *            reference.
-	 * @param frequencyFactor
-	 *            The factor (percentage) of change in frequency. 110 means 10%
-	 *            higher frequency compared to the reference. 90 means a 10%
-	 *            lower frequency.
-	 * @param percentOfSecondsWithMatches
-	 *      	  If the match has a duration of 10 seconds but only the first and last second contain all the matches,
-	 * 			  this indicates an unreliable match. 2/10 = 0.2 would be the percentage.
-	 * 			  If all seconds also have matches then it is 1.0.
+	 * Create a result.
+	 * @param queryPath query file or window
+	 * @param queryStart query start
+	 * @param queryStop query end
+	 * @param refPath reference file
+	 * @param refIdentifier reference ID
+	 * @param refStart reference start
+	 * @param refStop reference end
+	 * @param score match score
+	 * @param timeFactor speed ratio
+	 * @param frequencyFactor pitch ratio
+	 * @param percentOfSecondsWithMatches coverage fraction
 	 */
 	public QueryResult(String queryPath,
 					   double queryStart,
@@ -153,11 +105,11 @@ public class QueryResult {
 	}
 
 	/**
-	 * Create a new query result indicating an empty match.
-	 * @param query The query
-	 * @param queryStart  The start time offset in the query. The match is found at <code>queryTimeOffsetStart+time</code>.
-	 * @param queryStop The stop time offset of the query.
-	 * @return  An empty query result.
+	 * Report a query without matches.
+	 * @param query query path
+	 * @param queryStart start in seconds
+	 * @param queryStop end in seconds
+	 * @return empty result
 	 */
 	public static QueryResult emptyQueryResult(String query,double queryStart,double queryStop){
 		return new QueryResult(query,queryStart,queryStop,null, null, -1, -1,-1,-1,-1,0);

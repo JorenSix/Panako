@@ -37,11 +37,10 @@
 package be.panako.cli;
 
 import java.io.IOException;
-import java.net.MalformedURLException;
-import java.net.URL;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.HashMap;
+import java.util.TreeMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
@@ -58,8 +57,6 @@ import be.panako.strategy.Strategy;
 import be.panako.util.Config;
 import be.panako.util.Key;
 import be.panako.util.Trie;
-import be.tarsos.dsp.io.PipeDecoder;
-import be.tarsos.dsp.io.PipedAudioStream;
 
 /**
  * The main starting point for the application. Does some argument parsing and
@@ -72,8 +69,9 @@ public class Panako {
 	private final static Logger LOG = Logger.getLogger(Panako.class.getName());
 	
 	/**
-	 * A static string describing the default microphone. It is used in the monitor command.
+	 * @deprecated Monitoring accepts files only.
 	 */
+	@Deprecated
 	public final static String DEFAULT_MICROPHONE = "DEFAULT_MICROPHONE";
 	
 	/**
@@ -96,22 +94,11 @@ public class Panako {
 		Config.getInstance();
 		
 		// Initializes the CLI application list.
-		applications = new HashMap<String, Application>();
+		applications = new TreeMap<>();
 		
 		//for auto completion
 		applicationTrie = new Trie();
 		registerApplications();
-		
-		//decoder settings
-		String pipeEnvironment = Config.get(Key.DECODER_PIPE_ENVIRONMENT);
-		String pipeArgument = Config.get(Key.DECODER_PIPE_ENVIRONMENT_ARG);
-		String pipeCommand = Config.get(Key.DECODER_PIPE_COMMAND);
-		String pipeLogFile = Config.get(Key.DECODER_PIPE_LOG_FILE);
-		int pipeBuffer = Config.getInt(Key.DECODER_PIPE_BUFFER_SIZE);
-		
-		//initialize the decoder
-		PipeDecoder decoder = new PipeDecoder(pipeEnvironment, pipeArgument, pipeCommand, pipeLogFile, pipeBuffer);
-		PipedAudioStream.setDecoder(decoder);
 	}
 	
 	 /**
@@ -141,15 +128,17 @@ public class Panako {
 	private void startApplication(String[] arguments) {
 		String application = "config";
 		String[] applicationArguments = {};
+		arguments = filterAndSetConfigurationArguments(arguments);
 		if (arguments.length > 0) {
-			arguments = filterAndSetConfigurationArguments(arguments);
 			application = arguments[0];
 			applicationArguments = new String[arguments.length - 1];
 			for (int i = 1; i < arguments.length; i++) {
 				applicationArguments[i - 1] = arguments[i];
 			}
 		}
-		if(containsVersionArgument(arguments)){
+		if (arguments.length == 1 && containsHelpArgument(arguments)) {
+			printApplications();
+		} else if (containsVersionArgument(arguments)) {
 			printVersion();
 		}else{
 			actuallyStartApplication(application,applicationArguments);
@@ -160,38 +149,22 @@ public class Panako {
 	 * Prints version information found in the manifest file.
 	 */
 	private void printVersion() {
-		System.out.println();
-		Class<Panako> clazz = Panako.class;
-		String className = clazz.getSimpleName() + ".class";
-		String classPath = clazz.getResource(className).toString();
-		if (!classPath.startsWith("jar")) {
-			System.out.println("Panako version xxx");
-		}else{
-			try {
-				String manifestPath = classPath.substring(0, classPath.lastIndexOf("!") + 1) + "/META-INF/MANIFEST.MF";
-				Manifest manifest;
-				manifest = new Manifest(new URL(manifestPath).openStream());
-				Attributes attr = manifest.getMainAttributes();
-				String buildDate = attr.getValue("Build-Date");
-				String buildBy = attr.getValue("Build-By");
-				String buildVersion = attr.getValue("Build-Version");
-				String buildJdk = attr.getValue("Build-JDK");
-				String buildOS = attr.getValue("Build-OS");
-				System.out.println("Panako Acoustic Fingerprinting, by " + buildBy);
-				System.out.println("  Version: " + buildVersion + " - " + buildDate);
-				System.out.println("  Build on: " + buildJdk + " - " + buildOS);
-
-			} catch (MalformedURLException e) {
-				//ignore
-			} catch (IOException e) {
-				//ignore
-			}
+		try (InputStream input = Panako.class.getResourceAsStream("/META-INF/MANIFEST.MF")) {
+			Attributes attr = input == null ? new Attributes() : new Manifest(input).getMainAttributes();
+			String version = attr.getValue("Build-Version");
+			System.out.println("Panako Acoustic Fingerprinting");
+			System.out.println("  Version: " + (version == null ? "development" : version));
+		} catch (IOException e) {
+			throw new IllegalStateException("Cannot read the Panako manifest", e);
 		}
-		
 	}
 
-	private void actuallyStartApplication(String application,	String[] applicationArguments) {
-		
+	private void printApplications() {
+		System.out.println("Usage: panako [KEY=value ...] command [arguments ...]");
+		applications.forEach((name, app) -> System.out.println("\t" + name + "\t" + app.description()));
+	}
+
+	private void actuallyStartApplication(String application, String[] applicationArguments) {
 		if (!applications.containsKey(application)) {
 			Collection<String> completions = applicationTrie.autoComplete(application);
 			//found one match, it is the application to start
@@ -200,71 +173,36 @@ public class Panako {
 			}
 		}
 		
-		if (applications.containsKey(application)) {
-			Application app = applications.get(application);
-			if(containsHelpArgument(applicationArguments)){
-				//show help for the application
-				app.printHelp();		
-			}else{
-				if(app.needsStorage()){
-					
-					boolean storageIsAvailable = Strategy.getInstance().isStorageAvailable();
-					if(storageIsAvailable){
-						actuallyReallyStartApplication(app,applicationArguments);
-					}else{
-						System.out.println("Storage not availableg!");
-						System.err.println("Storage not available!");
-					}
-				}else{
-					actuallyReallyStartApplication(app,applicationArguments);
-				}
-			}
-		} else {			 
-			System.out.println("Unknown application '"+ application + "'. Valid applications are:");
-			for (final String key : applications.keySet()) {
-				System.out.println("\t" + key);
-				System.out.println("\t\t" + applications.get(key).description());
-			}
+		Application app = applications.get(application);
+		if (app == null) {
+			System.err.println("Unknown or ambiguous command '" + application + "'");
+			printApplications();
+		} else if (containsHelpArgument(applicationArguments)) {
+			app.printHelp();
+		} else if (app.needsStorage() && !Strategy.getInstance().isStorageAvailable()) {
+			throw new IllegalStateException("Storage not available");
+		} else {
+			LOG.info("Starting Panako application " + app.name());
+			app.run(applicationArguments);
 		}
 	}
-	
-	private void actuallyReallyStartApplication(Application app,String[] applicationArguments){
-		//run the application
-		LOG.info(String.format("Starting Panako application %s with %d arguments",app.name(),applicationArguments.length));
-		app.run(applicationArguments);
-	}
-	
-	/**
-	 * Filters out the configuration parameters from a set of arguments and
-	 * sets the configuration to the configured value.
-	 * e.g. if <code>DB_NAME</code> is a configuration parameter the following
-	 * overrides the configured file settings:
-	 * <code>panako stats DB_NAME=blaat</code>
-	 * <p>In the value of the configured parameter no spaces are allowed.</p>
-	 * @param arguments the arguments to filter
-	 * @return a filtered set of arguments, with only real arguments..
-	 */
-	private String[] filterAndSetConfigurationArguments(String[] arguments){
-		ArrayList<String> filteredArguments = new ArrayList<String>();
-		//a set with all the configuration names
-		HashSet<String> keys = new HashSet<String>();
-		for(Key key : Key.values()){
+
+	// Split only on the first equals sign. FFmpeg and ffprobe options can contain more.
+	private String[] filterAndSetConfigurationArguments(String[] arguments) {
+		List<String> remaining = new ArrayList<>();
+		Set<String> keys = new HashSet<>();
+		for (Key key : Key.values()) {
 			keys.add(key.name());
 		}
-		//iterate all arguments
-		for(String argument:arguments){
-			//if the argument contains a = and the first part corresponds to 
-			//a value in the hashset
-			if(argument.contains("=") && keys.contains(argument.split("=")[0])){
-				String configurationKey = argument.split("=")[0];
-				String configurationValue = argument.split("=")[1];
-				Config.set(Key.valueOf(configurationKey),configurationValue);
-			}else{
-				//normal argument
-				filteredArguments.add(argument);
+		for (String argument : arguments) {
+			String[] pair = argument.split("=", 2);
+			if (pair.length == 2 && keys.contains(pair[0])) {
+				Config.set(Key.valueOf(pair[0]), pair[1]);
+			} else {
+				remaining.add(argument);
 			}
 		}
-		return filteredArguments.toArray (new String[filteredArguments.size ()]);
+		return remaining.toArray(new String[0]);
 	}
 
 	private boolean containsHelpArgument(String[] args){

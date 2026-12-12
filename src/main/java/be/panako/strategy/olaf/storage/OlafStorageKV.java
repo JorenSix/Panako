@@ -39,7 +39,6 @@ import java.io.File;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -94,9 +93,9 @@ public class OlafStorageKV implements OlafStorage {
 	final Dbi<ByteBuffer> resourceMap;
 	final Env<ByteBuffer> env;
 	
-	final Map<Long,List<long[]>> storeQueue;
-	final Map<Long,List<long[]>> deleteQueue;
-	final Map<Long,List<Long>> queryQueue;
+	private final ThreadLocal<List<long[]>> storeQueue = ThreadLocal.withInitial(ArrayList::new);
+	private final ThreadLocal<List<long[]>> deleteQueue = ThreadLocal.withInitial(ArrayList::new);
+	private final ThreadLocal<List<Long>> queryQueue = ThreadLocal.withInitial(ArrayList::new);
 
 	/**
 	 * Create a new instance of the key value store.
@@ -127,21 +126,21 @@ public class OlafStorageKV implements OlafStorage {
 		final String resourceName = "olaf_resource_map";		
 		resourceMap = env.openDbi(resourceName,DbiFlags.MDB_CREATE, DbiFlags.MDB_INTEGERKEY);
 		
-		storeQueue = new HashMap<>();
-		deleteQueue = new HashMap<>();
-		queryQueue = new HashMap<>();
 	}
 
 	/**
 	 * Close the environment (move this to interface?)
 	 */
 	public void close() {
-		env.close();
+		synchronized (OlafStorageKV.class) {
+			env.close();
+			if (instance == this) instance = null;
+		}
 	}
 	
 	
 	/* (non-Javadoc)
-	 * @see be.panako.strategy.olaf.OlafStorage#storeMetadata(long, java.lang.String, float, int)
+	 * @see be.panako.strategy.olaf.storage.OlafStorage#storeMetadata(long, java.lang.String, float, int)
 	 */
 	@Override
 	public void storeMetadata(long resourceID,String resourcePath,float duration, int fingerprints) {
@@ -176,128 +175,77 @@ public class OlafStorageKV implements OlafStorage {
 		    	metadata.path = StandardCharsets.UTF_8.decode(fetchedVal).toString();
 		    	metadata.identifier =(int) resourceID;
 		    }
-		    txn.close();
-		}catch(Exception e) {
-			e.printStackTrace();
 		}
 		
 		return metadata;    
 	}
 	
 	/* (non-Javadoc)
-	 * @see be.panako.strategy.olaf.OlafStorage#addToStoreQueue(long, int, int)
+	 * @see be.panako.strategy.olaf.storage.OlafStorage#addToStoreQueue(long, int, int)
 	 */
 	@Override
 	public void addToStoreQueue(long fingerprintHash, int resourceIdentifier, int t1) {
 		long[] data = {fingerprintHash,resourceIdentifier,t1};
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			storeQueue.put(threadID, new ArrayList<>());
-		storeQueue.get(threadID).add(data);
+		storeQueue.get().add(data);
 	}
 	
 	/* (non-Javadoc)
-	 * @see be.panako.strategy.olaf.OlafStorage#processStoreQueue()
+	 * @see be.panako.strategy.olaf.storage.OlafStorage#processStoreQueue()
 	 */
 	@Override	
 	public void processStoreQueue() {
-		if (storeQueue.isEmpty())
-			return;
-		
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			return;
-		
-		List<long[]> queue = storeQueue.get(threadID);
+		List<long[]> queue = storeQueue.get();
+		storeQueue.remove();
 		
 		if (queue.isEmpty())
 			return;
 		
 		
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
-
-			final ByteBuffer key = ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-			final ByteBuffer val = ByteBuffer.allocateDirect(8);
-
-			// A cursor always belongs to a particular Dbi.
-			final Cursor<ByteBuffer> c = fingerprints.openCursor(txn);
-			
-			for (long[] data : queue) {
-				key.putLong(data[0]).flip();
-				val.putInt((int) data[1]).putInt((int) data[2]).flip();
-
-				c.put(key, val);
-
-				key.clear();
-				val.clear();
+			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+			ByteBuffer value = ByteBuffer.allocateDirect(2 * Integer.BYTES);
+			try (Cursor<ByteBuffer> cursor = fingerprints.openCursor(txn)) {
+				for (long[] data : queue) {
+					key.clear().putLong(data[0]).flip();
+					value.clear();
+					for (int i = 1; i < data.length; i++) value.putInt((int) data[i]);
+					cursor.put(key, value.flip());
+				}
 			}
-
-			c.close();
 			txn.commit();
-			queue.clear();
-
-		} catch (Exception e) {
-			e.printStackTrace();
 		}
 	}
 
 	@Override
 	public void clearStoreQueue() {
-		storeQueue.clear();
+		storeQueue.remove();
 	}
 	
 	public void addToDeleteQueue(long key, int val1, int val2) {
 		long[] data = {key,val1,val2};
-		long threadID = Thread.currentThread().getId();
-		if(!deleteQueue.containsKey(threadID))
-			deleteQueue.put(threadID, new ArrayList<long[]>());
-		deleteQueue.get(threadID).add(data);
+		deleteQueue.get().add(data);
 	}
 	
 	public void processDeleteQueue() {
-		if (storeQueue.isEmpty())
-			return;
-		
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			return;
-		
-		List<long[]> queue = storeQueue.get(threadID);
-		
-		if (queue.isEmpty())
-			return;
-		
+		List<long[]> queue = deleteQueue.get();
+		deleteQueue.remove();
+		if (queue.isEmpty()) return;
+
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
-			
-			final ByteBuffer key = ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
-		    final ByteBuffer val = ByteBuffer.allocateDirect(8);
-		    
-		      // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = fingerprints.openCursor(txn);
-		      
-		      for(long[] data : queue) {
-		    	  key.putLong(data[0]).flip();
-		    	  val.putInt((int) data[1]).putInt((int) data[2]).flip();
-		    	  if(c.get(key,val,SeekOp.MDB_GET_BOTH)) {
-		    		  c.delete();
-		    	  }
-		    	  key.clear();
-		    	  val.clear();
-		      }  
-		      
-		      c.close();
-		      txn.commit();
-		      queue.clear();
-		    }catch (Exception e) {
-		    	e.printStackTrace();
-		    }
+			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES).order(java.nio.ByteOrder.LITTLE_ENDIAN);
+			ByteBuffer value = ByteBuffer.allocateDirect(2 * Integer.BYTES);
+			for (long[] data : queue) {
+				key.clear().putLong(data[0]).flip();
+				value.clear();
+				for (int i = 1; i < data.length; i++) value.putInt((int) data[i]);
+				fingerprints.delete(txn, key, value.flip());
+			}
+			txn.commit();
+		}
 	}
 	
 	public void addToQueryQueue(long queryHash) {
-		long threadID = Thread.currentThread().getId();
-		if(!queryQueue.containsKey(threadID))
-			queryQueue.put(threadID, new ArrayList<Long>());
-		queryQueue.get(threadID).add(queryHash);
+		queryQueue.get().add(queryHash);
 	}
 
 
@@ -305,21 +253,14 @@ public class OlafStorageKV implements OlafStorage {
 	
 	public void processQueryQueue(Map<Long,List<OlafHit>> matchAccumulator,int range,Set<Integer> resourcesToAvoid) {
 		
-		if (queryQueue.isEmpty())
-			return;
-		
-		long threadID = Thread.currentThread().getId();
-		if(!queryQueue.containsKey(threadID))
-			return;
-		
-		List<Long> queue = queryQueue.get(threadID);
+		List<Long> queue = queryQueue.get();
+		queryQueue.remove();
 		
 		if (queue.isEmpty())
 			return;
 		
-		try (Txn<ByteBuffer> txn = env.txnRead()) {
-			  // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = fingerprints.openCursor(txn);
+		try (Txn<ByteBuffer> txn = env.txnRead();
+		     Cursor<ByteBuffer> c = fingerprints.openCursor(txn)) {
 		      
 		      final ByteBuffer keyBuffer = ByteBuffer.allocateDirect(8).order(java.nio.ByteOrder.LITTLE_ENDIAN);
 		      
@@ -381,9 +322,6 @@ public class OlafStorageKV implements OlafStorage {
 				      }
 			      }
 		      }
-		      c.close();
-		      txn.commit();
-		      queue.clear();
 		}
 		
 	}
@@ -410,12 +348,10 @@ public class OlafStorageKV implements OlafStorage {
 		      System.out.printf("> File size of the databases:   %dMB\n", dbSizeInMB);
 		      System.out.printf("=========================\n\n");
 	      }
-	      txn.close();     
 	    }
 	    
-	    try (Txn<ByteBuffer> txn = env.txnRead()) {
-			  // A cursor always belongs to a particular Dbi.
-		      final Cursor<ByteBuffer> c = resourceMap.openCursor(txn);
+	    try (Txn<ByteBuffer> txn = env.txnRead();
+		     Cursor<ByteBuffer> c = resourceMap.openCursor(txn)) {
 		      
 		      final ByteBuffer keyBuffer = ByteBuffer.allocateDirect(8);
 		      keyBuffer.putLong(0L).flip();
@@ -471,43 +407,28 @@ public class OlafStorageKV implements OlafStorage {
 		      System.out.printf("> Max prints per second: %5.1ffp/s '%s'\n",maxPrintsPerSecond,maxPrintsPerSecondPath);
 		      System.out.printf("=========================\n\n");
 		      
-		      c.close();
-		      txn.close();
 	    }
 	}
 
 	@Override
 	public void deleteMetadata(long resourceID) {
-		
 		try (Txn<ByteBuffer> txn = env.txnWrite()) {
-			
-			final ByteBuffer key = ByteBuffer.allocateDirect(8);
+			ByteBuffer key = ByteBuffer.allocateDirect(Long.BYTES);
 			key.putLong(resourceID).flip();
-			
-			final ByteBuffer found = resourceMap.get(txn, key);
-			if(found !=null) {
-				resourceMap.delete(txn, key);
-			}//else {
-				//not found, not deleted
-			//}
-			
-		    txn.commit();
-		 
-	    }catch (Exception e) {
-	    	e.printStackTrace();
-	    }
-		
+			resourceMap.delete(txn, key);
+			txn.commit();
+		}
 	}
 
 	@Override
 	public void clear() {
-		fingerprints.close();
-		resourceMap.close();
-		env.close();
-		
-		String folder = Config.get(Key.OLAF_LMDB_FOLDER);
-		folder = FileUtils.expandHomeDir(folder);
-		FileUtils.rm(folder);
+		try (Txn<ByteBuffer> txn = env.txnWrite()) {
+			fingerprints.drop(txn, false);
+			resourceMap.drop(txn, false);
+			txn.commit();
+		}
+		storeQueue.remove();
+		deleteQueue.remove();
+		queryQueue.remove();
 	}
-
 }

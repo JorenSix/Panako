@@ -40,6 +40,9 @@ import java.io.*;
 import java.net.URL;
 import java.net.URLConnection;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
+import java.nio.file.LinkOption;
+import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
@@ -445,11 +448,9 @@ public final class FileUtils {
 	
 	
 	/**
-	 * Returns an identifier for a resource.
-	 * It is either based on the hashCode of a string or on the name of the resource.
-	 * If a resource is called e.g. <code>1855.mp3</code>, the number part is used as identifier.
-	 * @param resource The resource to get an identifier for.
-	 * @return an identifier.
+	 * Use a numeric filename stem, otherwise hash sampled contents.
+	 * @param resource audio path
+	 * @return identifier, falling back to the path if the hash is zero
 	 */
 	public static int getIdentifier(String resource) {
 		String fileName = new File(resource).getName();
@@ -470,15 +471,9 @@ public final class FileUtils {
 	}
 
 	/**
-	 * A content based file hash.
-	 * 8 * 8K bytes are read in the middle of the file and a hash is calculated
-	 * with murmurhash3.
-	 *
-	 * The method fails silently and returns zero if the file is not accessible.
-	 *
-	 * @param file The file to calculate a hash for.
-	 * @return The murmurhash3 hash of 8 * 8K bytes in the middle of the file. Zero is returned
-	 * if the file is not accessible.
+	 * Hash up to 64 KiB near the file midpoint.
+	 * @param file input file
+	 * @return MurmurHash3, or zero on read failure
 	 */
 	public static int getFileHash(File file){
 		final long blockSizeInBytes = 8 * 1024;
@@ -491,12 +486,10 @@ public final class FileUtils {
 
 		int fileHash = 0;
 		byte[] data = new byte[numberOfBytesToRead];
-		boolean fallback = false;
-		try {
-			RandomAccessFile f = null;
-			f = new RandomAccessFile(file,"r");
+		try (RandomAccessFile f = new RandomAccessFile(file, "r")) {
 			f.seek(offsetInBlocks * blockSizeInBytes);
 			int bytesRead = f.read(data);
+			if (bytesRead < 0) return 0;
 			if(bytesRead != numberOfBytesToRead){
 				LOG.warning(String.format("Will only use %d bytes for hash, expected %d bytes",bytesRead,numberOfBytesToRead));
 			}
@@ -533,4 +526,22 @@ public final class FileUtils {
 
 	}
 
+
+	/**
+	 * Remove fingerprint and metadata files named by resource ID.
+	 * @param directory Active cache directory.
+	 */
+	public static void clearFingerprintCache(File directory) {
+		Pattern cacheName = Pattern.compile("-?[0-9]+(\\.tdb|_meta_data\\.txt)");
+		try (var files = Files.newDirectoryStream(directory.toPath())) {
+			for (Path file : files) {
+				if (cacheName.matcher(file.getFileName().toString()).matches()
+						&& Files.isRegularFile(file, LinkOption.NOFOLLOW_LINKS)) {
+					Files.deleteIfExists(file);
+				}
+			}
+		} catch (IOException e) {
+			throw new UncheckedIOException("Could not clear cache " + directory, e);
+		}
+	}
 }

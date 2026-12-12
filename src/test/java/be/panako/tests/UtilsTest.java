@@ -1,45 +1,47 @@
 package be.panako.tests;
 
-
+import be.panako.strategy.olaf.OlafFingerprint;
+import be.panako.strategy.panako.PanakoFingerprint;
 import be.panako.util.AudioFileUtils;
-import be.panako.util.Config;
 import be.panako.util.FileUtils;
-import be.panako.util.Key;
+import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
-import java.io.File;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.Random;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.*;
 
-
-public class UtilsTest {
-
+class UtilsTest {
     @Test
-    void testAudioDuration(){
-        File durationTestFile = TestData.queryFiles().get(0);
-        //extract duration with ffprobe
-        float actualDuration = AudioFileUtils.audioFileDurationInSeconds(durationTestFile);
-        float expectedDuration = 20;
-        assertEquals(expectedDuration,actualDuration,0.05,"Expect duration to be close to 20s");
-
-        //test fallback with nonsense command
-        Config.set(Key.AUDIO_DURATION_COMMAND,"non_existing_command arg arg2");
-        actualDuration = AudioFileUtils.audioFileDurationInSeconds(durationTestFile);
-        assertEquals(expectedDuration,actualDuration,0.05,"Expect duration to be close to 20s");
+    void fingerprintHashesMatchTheOriginalJava11Build() {
+        assertEquals(1350978888L, new OlafFingerprint(2, 50, 1, 6, 40, 4, 10, 60, 2).hash());
+        assertEquals(1350585696L, new PanakoFingerprint(2, 50, 1, 6, 40, 4, 10, 60, 2).hash());
     }
 
     @Test
-    void testFileHash(){
-        File hashTestFile = TestData.queryFiles().get(0);
-        int expectedHash = 2035021894;
-        // The expected hash should be the same on each platform
-        int calculatedHash = FileUtils.getFileHash(hashTestFile);
-        assertEquals(expectedHash,calculatedHash,"The expected hash should be equal to " + expectedHash + " on each platform");
-        // The hash file should differ from other files
-        File otherTestFile = TestData.queryFiles().get(1);
-        calculatedHash = FileUtils.getFileHash(otherTestFile);
-        assertNotEquals(expectedHash,calculatedHash,"Other files should have a hash different from " + expectedHash);
+    @Tag("dataset")
+    void originalMp3HashAndDuration() throws IOException {
+        List<Path> files = TestData.files("queries");
+        assertEquals(20, AudioFileUtils.audioFileDurationInSeconds(files.get(0).toFile()), 0.05);
+        assertEquals(2035021894, FileUtils.getFileHash(files.get(0).toFile()));
+        assertNotEquals(2035021894, FileUtils.getFileHash(files.get(1).toFile()));
     }
 
+    @Test
+    void identifiersUseNumericStemsOrSampledContent(@TempDir Path dir) throws IOException {
+        byte[] content = new byte[150000];
+        new Random(42).nextBytes(content);
+        Path file = Files.write(dir.resolve("track.wav"), content);
+        Path copy = Files.copy(file, dir.resolve("copy.mp3"));
+        assertEquals(123, FileUtils.getIdentifier(dir.resolve("00123.wav").toString()));
+        assertEquals(FileUtils.getIdentifier(file.toString()), FileUtils.getIdentifier(copy.toString()));
+        content[75000]++;
+        Files.write(copy, content);
+        assertNotEquals(FileUtils.getIdentifier(file.toString()), FileUtils.getIdentifier(copy.toString()));
+    }
 }

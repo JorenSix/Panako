@@ -115,7 +115,7 @@ class Deduplication extends Application implements QueryResultHandler  {
 
 	@Override
 	public String synopsis() {
-		return "deduplication [--file_hash] [audiofilelist.txt... audio_files...]";
+		return "[--file_hash] [audiofilelist.txt... audio_files...]";
 	}
 
 	@Override

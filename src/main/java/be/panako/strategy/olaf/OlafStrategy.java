@@ -46,8 +46,6 @@ import be.panako.strategy.QueryResultHandler;
 import be.panako.strategy.Strategy;
 import be.panako.strategy.olaf.storage.*;
 import be.panako.util.*;
-import be.tarsos.dsp.AudioDispatcher;
-import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
 import be.tarsos.dsp.util.PitchConverter;
 
 /**
@@ -64,15 +62,29 @@ public class OlafStrategy extends Strategy {
 	private final static Logger LOG = Logger.getLogger(OlafStrategy.class.getName());
 
 	private OlafStorage db;
+	private final boolean useCachedPrints;
 
 	/**
 	 * Create an instance
 	 */
-	public OlafStrategy(){
-
+	public OlafStrategy() {
+		useCachedPrints = Config.getBoolean(Key.OLAF_USE_CACHED_PRINTS);
 	}
 
-	private OlafStorage getStorage(){
+	private OlafStrategy(OlafStorage storage) {
+		db = storage;
+		useCachedPrints = false;
+	}
+
+	/**
+	 * Create an isolated index for comparing files without touching the user's cache.
+	 * @return an empty in-memory strategy
+	 */
+	public static OlafStrategy inMemory() {
+		return new OlafStrategy(new OlafStorageMemory());
+	}
+
+	private synchronized OlafStorage getStorage(){
 		if (db ==null){
 			OlafStorage db;
 			if (Config.get(Key.OLAF_STORAGE).equalsIgnoreCase("LMDB")) {
@@ -173,7 +185,11 @@ public class OlafStrategy extends Strategy {
 	}
 
 	private List<OlafFingerprint> toFingerprints(String resource,double startTimeOffset,double numberOfSeconds){
-		if(Config.getBoolean(Key.OLAF_USE_CACHED_PRINTS)) {
+		return toFingerprints(resource, startTimeOffset, numberOfSeconds, useCachedPrints);
+	}
+
+	private List<OlafFingerprint> toFingerprints(String resource, double startTimeOffset, double numberOfSeconds, boolean useCache) {
+		if (useCache) {
 			String folder = Config.get(Key.OLAF_CACHE_FOLDER);
 			folder = FileUtils.expandHomeDir(folder);
 			String tdbPath =  FileUtils.combine(folder,resolve(resource) + ".tdb");
@@ -205,16 +221,9 @@ public class OlafStrategy extends Strategy {
 		size = Config.getInt(Key.OLAF_SIZE);
 		overlap = size - Config.getInt(Key.OLAF_STEP_SIZE);
 		
-		AudioDispatcher d;
-		
-		if(numberOfSeconds==MAX_TIME)
-			d = AudioDispatcherFactory.fromPipe(resource, samplerate, size, overlap,startTimeOffset);
-		else
-			d = AudioDispatcherFactory.fromPipe(resource, samplerate, size, overlap,startTimeOffset,numberOfSeconds);
-		
 		OlafEventPointProcessor eventPointProcessor = new OlafEventPointProcessor(size);
-		d.addAudioProcessor(eventPointProcessor);
-		d.run();
+		AudioFileUtils.decode(resource, samplerate, size, overlap, startTimeOffset,
+				numberOfSeconds == MAX_TIME ? 0 : numberOfSeconds, eventPointProcessor);
 		
 		return eventPointProcessor.getFingerprints();
 	}
@@ -225,11 +234,8 @@ public class OlafStrategy extends Strategy {
 		size = Config.getInt(Key.OLAF_SIZE);
 		overlap = size - Config.getInt(Key.OLAF_STEP_SIZE);
 
-		AudioDispatcher d;
-		d = AudioDispatcherFactory.fromPipe(resource, samplerate, size, overlap,0);
 		OlafEventPointProcessor eventPointProcessor = new OlafEventPointProcessor(size);
-		d.addAudioProcessor(eventPointProcessor);
-		d.run();
+		AudioFileUtils.decode(resource, samplerate, size, overlap, 0, 0, eventPointProcessor);
 
 		return eventPointProcessor.getEventPoints();
 	}
@@ -416,7 +422,6 @@ public class OlafStrategy extends Strategy {
 					 float queryStart = blocksToSeconds(filteredHits.get(0).queryTime);
 					 float queryStop = blocksToSeconds(filteredHits.get(filteredHits.size()-1).queryTime);
 					 float duration = queryStop - queryStart;
-					 System.out.printf("Matches %d (id) Filtered hits: %d (#) query start %.2f (s) , query stop %.2f (s) \n",identifier, filteredHits.size(),queryStart,queryStop);
 
 					 if(duration >= minDuration) {
 						 int score = filteredHits.size();
@@ -497,7 +502,6 @@ public class OlafStrategy extends Strategy {
 					float queryStart = blocksToSeconds(filteredHits.get(0).queryTime);
 					float queryStop = blocksToSeconds(filteredHits.get(filteredHits.size() - 1).queryTime);
 					float duration = queryStop - queryStart;
-					System.out.printf("Matches %d (id) Filtered hits: %d (#) query start %.2f (s) , query stop %.2f (s) \n", identifier, filteredHits.size(), queryStart, queryStop);
 
 					if (duration >= minDuration) {
 						int score = filteredHits.size();
@@ -559,17 +563,8 @@ public class OlafStrategy extends Strategy {
 
 	@Override
 	public void monitor(String query, int maxNumberOfResults, Set<Integer> avoid, QueryResultHandler handler) {
-		int overlapInSeconds = Config.getInt(Key.MONITOR_OVERLAP); // 5
-		int stepSizeInSeconds = Config.getInt(Key.MONITOR_STEP_SIZE); //25
-
-		// Get the total duration efficiently
-		double totalDuration = AudioFileUtils.audioFileDurationInSeconds(new File(query));
-		
-		//Steps: 0-25s ; 20-45s ; 40-65s ...
-		int actualStep = stepSizeInSeconds - overlapInSeconds;//20s
-		for(int t = 0 ; t + stepSizeInSeconds < totalDuration; t += actualStep ) {			
-			query(query,maxNumberOfResults,avoid,handler,t,stepSizeInSeconds);
-		}
+		forEachWindow(query, (start, length) ->
+				query(query, maxNumberOfResults, avoid, handler, start, length));
 	}
 
 	@Override
@@ -679,12 +674,13 @@ public class OlafStrategy extends Strategy {
 				System.out.printf("%d, %d, %.6f, %.6f, %.3f\n",ep.t, ep.f, ep.m,blocksToSeconds(ep.t),binToHz(ep.f));
 			}
 		} else if(sonicVisualizerOutput) {
-			List<OlafFingerprint> prints = toFingerprints(path);
+			List<OlafFingerprint> prints = toFingerprints(path, 0, MAX_TIME, false);
+			if (prints.isEmpty()) return;
 			TreeMap<Integer,float[]> timeIndexedSpectralPeaks = new TreeMap<>();
 			for(OlafFingerprint print : prints) {
 				addToMap(timeIndexedSpectralPeaks,print.t1,print.f1,print.m1);
 				addToMap(timeIndexedSpectralPeaks,print.t2,print.f2,print.m2);
-				addToMap(timeIndexedSpectralPeaks,print.t2,print.f2,print.m3);
+				addToMap(timeIndexedSpectralPeaks,print.t3,print.f3,print.m3);
 			}
 			float[] emptySpectrum = new float[Config.getInt(Key.OLAF_SIZE)/2];
 			StringBuilder sb = new StringBuilder();
@@ -711,7 +707,7 @@ public class OlafStrategy extends Strategy {
 				db.addToStoreQueue(hash, resourceID, printT1);
 			}
 			String printString = db.storeQueueToString();
-			System.out.print(printString);
+			if (printString != null) System.out.print(printString);
 		}
 		
 	}

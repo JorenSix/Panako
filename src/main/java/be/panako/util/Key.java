@@ -54,7 +54,7 @@ public enum Key{
 	MAX_FILE_SIZE(6000),
 	
 	/**
-	 * The step size while monitoring a long audio fragment, in seconds.
+	 * Length of each complete monitoring window in seconds.
 	 */
 	MONITOR_STEP_SIZE(25),
 
@@ -64,54 +64,23 @@ public enum Key{
 	 */
 	MONITOR_OVERLAP(5),
 	
-	/**
-	 * Enabling the ffmpeg pipe allows support for almost all audio formats in the
-	 * known universe. When disabled Panako supports 16bit mono WAV.
-	 */
-	DECODER("PIPE"),
-	
-	/**
-	 * The pipe command environment
-	 */
-	DECODER_PIPE_ENVIRONMENT("/bin/bash"),
-	/**
-	 * The pipe command argument
-	 */
-	DECODER_PIPE_ENVIRONMENT_ARG("-c"),
+	/** Command arguments producing mono signed 16-bit little-endian PCM on stdout. */
+	DECODER_PIPE_COMMAND("ffmpeg -nostdin -hide_banner -loglevel error -ss %input_seeking% %number_of_seconds% -i %resource% -map 0:a:0 -ar %sample_rate% -ac %channels% -c:a pcm_s16le -f s16le pipe:1"),
 
-	/**
-	 * The command that streams PCM audio to a pipe
-	 */
-	DECODER_PIPE_COMMAND("ffmpeg -ss %input_seeking%  %number_of_seconds% -i \"%resource%\" -vn -ar %sample_rate% -ac %channels% -sample_fmt s16 -f s16le pipe:1"),
-
-	/**
-	 * The buffer used to cache the results from 
-	 * the pipe. 44100 bytes is half a second.
-	 */
+	/** Number of bytes buffered while reading decoded audio. */
 	DECODER_PIPE_BUFFER_SIZE(44100),
-	
-	/**
-	 * The log file for the pipe decoder.
-	 */
-	DECODER_PIPE_LOG_FILE("decoder_log.txt"),
+
+	/** Command arguments that print the duration in seconds to stdout. */
+	AUDIO_DURATION_COMMAND("ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 -i %resource%"),
 
 	/**
-	 * By default ffprobe is used to determine the duration - in seconds -
-	 * of an audio file.
-	 *
-	 * Alternatively any command which returns the duration in seconds can be used.
-	 */
-	AUDIO_DURATION_COMMAND("ffprobe -i \"%resource%\" -v quiet -show_entries format=duration -hide_banner -of default=noprint_wrappers=1:nokey=1"),
-	
-	
-	/**
-	 * The number of processors available to Panako. If zero (or less) all
+	 * Number of worker threads. If zero (or less) all
 	 * available processors are used.
 	 */
 	AVAILABLE_PROCESSORS("1"),
 	
 	/**
-	 * The strategy (algorithm) to use, OLAF|PANAKO|PCH.
+	 * Strategy class name without the suffix, e.g. OLAF, PANAKO or PitchClassHistogram.
 	 */
 	STRATEGY("OLAF"),
 

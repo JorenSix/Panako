@@ -1,49 +1,15 @@
-#Defines a target
-FROM debian:bullseye
+FROM eclipse-temurin:25-jdk-noble AS build
+WORKDIR /src
+COPY gradlew settings.gradle build.gradle ./
+COPY gradle gradle
+COPY src/main src/main
+COPY resources/defaults resources/defaults
+RUN ./gradlew --no-daemon install -PpanakoHome=/opt/panako
 
-#install some dependencies: java and ffmpeg
-RUN apt-get update
-RUN apt-get install -y --no-install-recommends git default-jdk ffmpeg
-
-#To make sure the platform is supported we compile the
-#dependent native code in the container
-#On x86_64 this could be skipped
-#install compilers
-RUN apt-get install -y --no-install-recommends make gcc g++ libc-dev
-
-#install lmdb library to a path java searches for libs (/lib)
-WORKDIR /
-RUN git clone --depth 1 https://git.openldap.org/openldap/openldap.git
-WORKDIR /openldap/libraries/liblmdb
-RUN make
-RUN mv liblmdb.so /lib/
-
-#Do the same for JGaborator
-WORKDIR /
-RUN git clone --depth 1 https://github.com/JorenSix/JGaborator
-WORKDIR /JGaborator/gaborator/
-ENV JAVA_HOME=/usr/lib/jvm/default-java
-RUN make plain
-RUN cp ../src/main/resources/jni/libjgaborator.so /lib/
-
-#Now install Panako
-WORKDIR /
-RUN git clone --depth 1 https://github.com/JorenSix/Panako.git
-ENV JAVA_TOOL_OPTIONS=-Dfile.encoding=UTF8
-WORKDIR /Panako
-RUN ./gradlew shadowJar
-RUN ./gradlew install
-RUN cp resources/defaults/panako /usr/local/bin/
-
-#Cleanup: we do not need the temporary source files
-# any more
-RUN rm -rf /Panako
-RUN rm -rf /JGaborator
-RUN rm -rf /openldap
-RUN apt-get clean
-
-#Make and switch to the audio directory
-# This directory will be mounted and used as passthrough
-# from host to container
-RUN mkdir -p /root/audio
+FROM eclipse-temurin:11-jre-noble
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg \
+    && rm -rf /var/lib/apt/lists/*
+COPY --from=build /opt/panako/ /root/.panako/
+COPY resources/defaults/panako /usr/local/bin/panako
 WORKDIR /root/audio
+CMD ["panako", "--help"]

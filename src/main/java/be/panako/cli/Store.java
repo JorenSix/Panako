@@ -37,8 +37,6 @@ package be.panako.cli;
 
 import java.io.File;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.logging.Logger;
 
 import be.panako.strategy.Strategy;
@@ -54,39 +52,14 @@ class Store extends Application {
 	@Override
 	public void run(final String... args) {
 		int processors = availableProcessors();
-		int counter=0;
-		
-		final ExecutorService executor = Executors.newFixedThreadPool(processors);
-		
 		final List<File> files = this.getFilesFromArguments(args);
 		if(files.size() > 1){
-			String msg = "Processing " + files.size() + " files on " + processors + " seperate threads.";
+			String msg = "Processing " + files.size() + " files on " + processors + " separate threads.";
 			LOG.info("Store task started. " +  msg);
 		}
 		System.out.println("index; length; audiofile; audio duration; fingerprinting duration; ratio");
-		for(File file: files){
-			counter++;
-			
-			StoreTask task = new StoreTask(file, counter, files.size());
-			if(processors == 1) {
-				// Only one thread available:
-				// run on the main thread
-				task.run();
-			}else {
-				// run on thread managed by pool
-				executor.submit(task);
-			}
-		}
-	
-		try {
-			//do not accept more tasks.
-			executor.shutdown();
-			//wait for tasks to finish
-			executor.awaitTermination(300, java.util.concurrent.TimeUnit.DAYS);
-			//System.exit(0);
-		} catch(Exception e){
-			e.printStackTrace();
-		}
+		runFiles(files, processors,
+				(file, number) -> new StoreTask(file, number, files.size()));
 	}
 
 	@Override
@@ -96,7 +69,7 @@ class Store extends Application {
 
 	@Override
 	public String synopsis() {	
-		return "store [audiofilelist.txt... audio_files...]";
+		return "[audiofilelist.txt... audio_files...]";
 	}
 	
 	private static class StoreTask implements Runnable{
@@ -123,7 +96,7 @@ class Store extends Application {
 
 			String message=null;
 			if(isDouble){
-				message = String.format("%d; %d; %s; %s; 0; 0",taskID,totalTasks,file.getName(),"Skipped: resource already stored;");
+				message = String.format("%d; %d; %s; %s; 0; 0",taskID,totalTasks,file.getName(),"Skipped: resource already stored");
 			}else{
 				double durationInSeconds = strategy.store(file.getAbsolutePath(), file.getName());
 				double cpuSecondsPassed = w.timePassed(TimeUnit.SECONDS);

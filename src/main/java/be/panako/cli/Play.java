@@ -41,10 +41,9 @@ package be.panako.cli;
 
 import javax.sound.sampled.LineUnavailableException;
 
-import be.tarsos.dsp.AudioDispatcher;
-import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
+import be.panako.util.AudioFileUtils;
+import javax.sound.sampled.AudioFormat;
 import be.tarsos.dsp.io.jvm.AudioPlayer;
-import be.tarsos.dsp.io.jvm.JVMAudioInputStream;
 import be.tarsos.dsp.util.AudioResourceUtils;
 
 /**
@@ -57,12 +56,14 @@ class Play extends Application {
 
 	@Override
 	public void run(String... args) {
+		if (args.length != 1) {
+			printHelp();
+			return;
+		}
 		String inputResource = AudioResourceUtils.sanitizeResource(args[0]);
-		AudioDispatcher d;
 		try {
-			d = AudioDispatcherFactory.fromPipe(inputResource, TARGET_SAMPLE_RATE, 2028, 0);
-			d.addAudioProcessor(new AudioPlayer(JVMAudioInputStream.toAudioFormat(d.getFormat())));
-			d.run();
+			AudioFormat format = new AudioFormat(TARGET_SAMPLE_RATE, 16, 1, true, false);
+			AudioFileUtils.decode(inputResource, TARGET_SAMPLE_RATE, 2028, 0, 0, 0, new AudioPlayer(format));
 		}  catch (LineUnavailableException e) {
 			e.printStackTrace();
 			System.err.print(e.getLocalizedMessage());
@@ -78,7 +79,7 @@ class Play extends Application {
 
 	@Override
 	public String synopsis() {
-		return "play [xspf|pls|m3u|asx|avi|file|stream]";
+		return "file_or_stream";
 	}
 	
 	@Override

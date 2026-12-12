@@ -37,7 +37,6 @@ package be.panako.strategy.panako.storage;
 
 import java.io.File;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -80,7 +79,7 @@ public class PanakoStorageFile implements PanakoStorage {
 	}
 	
 	
-	final Map<Long,List<long[]>> storeQueue;
+	private final ThreadLocal<List<long[]>> storeQueue = ThreadLocal.withInitial(ArrayList::new);
 	final File storeDir;
 
 	/**
@@ -98,7 +97,6 @@ public class PanakoStorageFile implements PanakoStorage {
 		
 		storeDir = new File(folder);
 		
-		storeQueue = new HashMap<Long,List<long[]>>();
 	}
 	
 	
@@ -134,18 +132,14 @@ public class PanakoStorageFile implements PanakoStorage {
 
 	@Override
 	public void deleteMetadata(long resourceID) {
-		String path = FileUtils.combine(storeDir.getAbsolutePath(),resourceID + "_meta_data.txt");
-		FileUtils.rm(path);
-		LOG.info(String.format("Deleted metadata file '%s'.",path));
+		FileUtils.rm(new File(storeDir, resourceID + "_meta_data.txt").getPath());
+		FileUtils.rm(new File(storeDir, resourceID + ".tdb").getPath());
 	}
 
 
 	public void addToStoreQueue(long fingerprintHash, int resourceIdentifier, int t1,int f1) {
 		long[] data = {fingerprintHash,resourceIdentifier,t1,f1};
-		long threadID = Thread.currentThread().getId();
-		if(!storeQueue.containsKey(threadID))
-			storeQueue.put(threadID, new ArrayList<long[]>());
-		storeQueue.get(threadID).add(data);
+		storeQueue.get().add(data);
 	}
 
 	/**
@@ -169,13 +163,8 @@ public class PanakoStorageFile implements PanakoStorage {
 
 	
 	public void processStoreQueue() {
-		if(storeQueue.isEmpty()) return;
-		
-		long threadID = Thread.currentThread().getId();
-		
-		if(!storeQueue.containsKey(threadID)) return;
-		
-		List<long[]> queue = storeQueue.get(threadID);
+		List<long[]> queue = storeQueue.get();
+		storeQueue.remove();
 		
 		if (queue.isEmpty()) return;
 		
@@ -229,17 +218,7 @@ public class PanakoStorageFile implements PanakoStorage {
 	}
 
 	public void clear() {
-		FileUtils.rm(storeDir.getAbsolutePath());
-
-		if(!FileUtils.exists(storeDir.getAbsolutePath()))
-			return;
-		File[] filesToDelete = storeDir.listFiles();
-		for(File f : filesToDelete) {
-			FileUtils.rm(f.getAbsolutePath());
-		}
-		String message = String.format("Removed %d files from file storage",filesToDelete.length);
-		LOG.info(message);
-		System.out.println(message);
+		storeQueue.remove();
+		FileUtils.clearFingerprintCache(storeDir);
 	}
 }
-

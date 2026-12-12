@@ -39,12 +39,9 @@ package be.panako.cli;
 
 import java.io.File;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.logging.Logger;
 
 import be.panako.strategy.Strategy;
-import be.panako.strategy.olaf.OlafStrategy;
 import be.panako.util.*;
 
 /**
@@ -62,34 +59,11 @@ public class Delete extends Application {
 	@Override
 	public void run(final String... args) {
 		int processors = availableProcessors();
-		int counter=0;
-		final ExecutorService executor = Executors.newFixedThreadPool(processors);
 		final List<File> files = this.getFilesFromArguments(args);
 		
 		System.out.println("Index;Audiofile;Audio duration;Processing time;Audio duration/processing time");
-		for(File file: files){
-			counter++;
-			
-			DeleteTask task = new DeleteTask(file, counter, files.size());
-			if(processors == 1) {
-				// Only one thread available:
-				// run on the main thread
-				task.run();
-			}else {
-				// run on thread managed by pool
-				executor.submit(task);
-			}
-		}
-	
-		try {
-			//do not accept more tasks.
-			executor.shutdown();
-			//wait for tasks to finish
-			executor.awaitTermination(300, java.util.concurrent.TimeUnit.DAYS);
-			//System.exit(0);
-		} catch(Exception e){
-			e.printStackTrace();
-		}
+		runFiles(files, processors,
+				(file, number) -> new DeleteTask(file, number, files.size()));
 	}
 
 	@Override
@@ -99,7 +73,7 @@ public class Delete extends Application {
 
 	@Override
 	public String synopsis() {	
-		return "delete [audiofilelist.txt... audio_files...]";
+		return "[audiofilelist.txt... audio_files...]";
 	}
 	
 	private static class DeleteTask implements Runnable{
@@ -120,11 +94,8 @@ public class Delete extends Application {
 			StopWatch w = new StopWatch();
 			Strategy strategy =  Strategy.getInstance();
 
-			boolean hasResource = false;
-			hasResource =  strategy.hasResource(file.getAbsolutePath());
-
-			String message=null;
-			if(hasResource){
+			String message;
+			if (!strategy.hasResource(file.getAbsolutePath())) {
 				message = String.format("%d/%d;%s;%s;%s",taskID,totalTasks,file.getName(),StopWatch.toTime("", 0),"Deletion skipped: resource not in the key value store;");
 			}else{
 				double durationInSeconds = strategy.delete(file.getAbsolutePath());

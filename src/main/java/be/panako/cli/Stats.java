@@ -47,13 +47,15 @@ class Stats extends Application {
 	public void run(String... args) {
 		Strategy strategy = Strategy.getInstance();
 		if(args.length == 1){
-			int seconds = Integer.valueOf(args[0]);
+			int seconds = Integer.parseInt(args[0]);
+			if (seconds <= 0) throw new IllegalArgumentException("Expected a positive interval in seconds");
 			while(true){
 				strategy.printStorageStatistics();
 				try {
-					Thread.sleep(seconds * 1000);
+					Thread.sleep(seconds * 1000L);
 				} catch (InterruptedException e) {
-					e.printStackTrace();
+					Thread.currentThread().interrupt();
+					return;
 				} 
 				System.out.println();
 			}
@@ -71,7 +73,7 @@ class Stats extends Application {
 
 	@Override
 	public String synopsis() {
-		return "stats [n]";
+		return "[seconds]";
 	}
 
 	
