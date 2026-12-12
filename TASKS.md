@@ -19,7 +19,7 @@
 - [x] 03-ffmpeg — modernize decoding and duration probing. Verify paths, clips, malformed input and fallback.
 - [x] 04-tests — isolate state, exercise offline and real audio matching, CLI, storage and regressions across runtimes.
 - [x] 05-cli — exercise documented help, in-memory comparison, monitoring and print behavior, and fix inconsistencies.
-- [ ] 06-packaging — verify the LTS builder, launcher, clean install, and a Docker image built from this checkout.
+- [x] 06-packaging — verify the LTS builder, launcher, clean install, and a Docker image built from this checkout.
 - [ ] 07-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
 - [ ] Verify clean build, workflow, runtime matrix and final diff.
 
@@ -49,3 +49,5 @@ Hosted Actions requires a remote run. Check the workflow locally without publish
 - Verified all 60 fixture checksums, then ran 75 query cases per runtime. The original build required an external arm64 LMDB library. With that supplied, Java 11 built indexes for both strategies which yielded byte-identical result rows in the new JDK 27 CLI.
 - The full dataset build passed on Java 11 and 17. Separate JVMs exercised actual shaded jar startup and cached store, duplicate detection, query, delete, no-match and second delete. The full five-runtime matrix is a separate final gate.
 - Full builds passed on Java 11, 17, 21, 25 and 27 using JDK 27, and in a Linux amd64 Temurin 27 container. CLI tests now cover help prefixes, isolated comparison, silence, metadata, identifier and monitor output. The offline suite passed after CLI cleanup.
+- Verified a JDK 25 build with the full Java 11 suite. The CI jobs now build on JDK 25 for LTS tests and JDK 27 for the current release. actionlint passed. The path-safe launcher preserved existing config and logs across reinstalls. The Linux arm64 Docker image built from this checkout and matched both strategies on Temurin 11 and FFmpeg 6.1.
+- The release script now prepares a local versioned directory. It no longer deletes remote directories. Copying a release requires an explicit destination. Validate local staging with the updated documentation.

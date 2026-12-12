@@ -1,34 +1,11 @@
-#!/bin/bash
+#!/bin/sh
+set -eu
 
-############################################################
-#
-# 2022.05.25 - Panako startup bash script.
-# It assumes that a working JVM is present on the system.
-#
-############################################################
-
-#The directory where panako files are stored
-PANAKO_DIR=~/.panako
-
-PANAKO_COMPATIBILITY_OPTIONS="--add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED"
-
-#Some parameters for the JVM to improve performance
-#Thanks to @julianterzyk for the bug report
-PANAKO_JVM_OPTS="-server -Xms256m -Xmx256m"
-
-#The configuration file to configure logging
-LOG_CONFIGURATION="$PANAKO_DIR/logging.properties"
-
-#The main Panako jar file location
-PANAKO_JAR="$PANAKO_DIR/panako.jar"
-
-#The standard error stream is redirected here
-PANAKO_STD_ERROR="$PANAKO_DIR/log/panako_stderr.log"
-
-#show an error message if the jar file is not found.
-if [ -f $PANAKO_JAR ];
-then
-   java $PANAKO_COMPATIBILITY_OPTIONS $PANAKO_JVM_OPTS -Djava.util.logging.config.file=$LOG_CONFIGURATION -jar $PANAKO_JAR "$@" 2>> $PANAKO_STD_ERROR
-else
-   echo "The Panako jar file could not be found at $PANAKO_JAR. Please configure Panako correctly."
+jar="$HOME/.panako/panako.jar"
+if [ ! -r "$jar" ]; then
+    echo "Missing $jar. Run ./gradlew install from the Panako checkout." >&2
+    exit 1
 fi
+
+exec java -Djava.util.logging.config.file="$HOME/.panako/logging.properties" \
+    -Dorg.slf4j.simpleLogger.defaultLogLevel=warn -jar "$jar" "$@"

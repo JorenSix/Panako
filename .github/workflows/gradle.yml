@@ -26,14 +26,14 @@ jobs:
       - name: Save runtime for CLI checks
         run: echo "RUNTIME_HOME=$JAVA_HOME" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v6
-        if: matrix.java != 27
+        if: matrix.java < 25
         with:
           distribution: temurin
-          java-version: '27'
+          java-version: '25'
       - uses: gradle/actions/setup-gradle@v6
       - name: Install audio tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
-      - name: Build on JDK 27 and test on Java ${{ matrix.java }}
-        run: ./gradlew build -Pdataset -PtestJava=${{ matrix.java }} -Dorg.gradle.java.installations.fromEnv=RUNTIME_HOME
+      - name: Build and test on Java ${{ matrix.java }}
+        run: ./gradlew build --warning-mode fail -Pdataset -PtestJava=${{ matrix.java }} -Dorg.gradle.java.installations.fromEnv=RUNTIME_HOME
       - name: Check packaged CLI
         run: '"$RUNTIME_HOME/bin/java" -jar build/libs/*-all.jar --version'
