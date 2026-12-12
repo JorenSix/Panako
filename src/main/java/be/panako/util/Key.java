@@ -64,46 +64,15 @@ public enum Key{
 	 */
 	MONITOR_OVERLAP(5),
 	
-	/**
-	 * Enabling the ffmpeg pipe allows support for almost all audio formats in the
-	 * known universe. When disabled Panako supports 16bit mono WAV.
-	 */
-	DECODER("PIPE"),
-	
-	/**
-	 * The pipe command environment
-	 */
-	DECODER_PIPE_ENVIRONMENT("/bin/bash"),
-	/**
-	 * The pipe command argument
-	 */
-	DECODER_PIPE_ENVIRONMENT_ARG("-c"),
+	/** Command arguments producing mono signed 16-bit little-endian PCM on stdout. */
+	DECODER_PIPE_COMMAND("ffmpeg -nostdin -hide_banner -loglevel error -ss %input_seeking% %number_of_seconds% -i %resource% -map 0:a:0 -ar %sample_rate% -ac %channels% -c:a pcm_s16le -f s16le pipe:1"),
 
-	/**
-	 * The command that streams PCM audio to a pipe
-	 */
-	DECODER_PIPE_COMMAND("ffmpeg -ss %input_seeking%  %number_of_seconds% -i \"%resource%\" -vn -ar %sample_rate% -ac %channels% -sample_fmt s16 -f s16le pipe:1"),
-
-	/**
-	 * The buffer used to cache the results from 
-	 * the pipe. 44100 bytes is half a second.
-	 */
+	/** Number of bytes buffered while reading decoded audio. */
 	DECODER_PIPE_BUFFER_SIZE(44100),
-	
-	/**
-	 * The log file for the pipe decoder.
-	 */
-	DECODER_PIPE_LOG_FILE("decoder_log.txt"),
 
-	/**
-	 * By default ffprobe is used to determine the duration - in seconds -
-	 * of an audio file.
-	 *
-	 * Alternatively any command which returns the duration in seconds can be used.
-	 */
-	AUDIO_DURATION_COMMAND("ffprobe -i \"%resource%\" -v quiet -show_entries format=duration -hide_banner -of default=noprint_wrappers=1:nokey=1"),
-	
-	
+	/** Command arguments that print the duration in seconds to stdout. */
+	AUDIO_DURATION_COMMAND("ffprobe -v error -show_entries format=duration -of default=noprint_wrappers=1:nokey=1 -i %resource%"),
+
 	/**
 	 * The number of processors available to Panako. If zero (or less) all
 	 * available processors are used.

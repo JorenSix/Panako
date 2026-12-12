@@ -36,7 +36,10 @@
 
 package be.panako.strategy;
 
+import java.io.File;
 import java.util.Set;
+import java.util.function.BiConsumer;
+import be.panako.util.AudioFileUtils;
 
 import org.reflections.Reflections;
 
@@ -93,6 +96,23 @@ public abstract class Strategy {
 	 */
 	public abstract void monitor(String query,int maxNumberOfResults,Set<Integer> avoid,QueryResultHandler handler);
 	
+	/**
+	 * Visit each complete monitoring window, including one ending exactly at EOF.
+	 * @param query audio file
+	 * @param window receives the start and length in seconds
+	 */
+	protected static void forEachWindow(String query, BiConsumer<Integer, Integer> window) {
+		int overlap = Config.getInt(Key.MONITOR_OVERLAP);
+		int length = Config.getInt(Key.MONITOR_STEP_SIZE);
+		if (overlap < 0 || overlap >= length) {
+			throw new IllegalArgumentException("Require 0 <= MONITOR_OVERLAP < MONITOR_STEP_SIZE");
+		}
+		double duration = AudioFileUtils.audioFileDurationInSeconds(new File(query));
+		for (int start = 0; start + length <= duration; start += length - overlap) {
+			window.accept(start, length);
+		}
+	}
+
 	/**
 	 * Are there fingerprints for this resource already stored in the database?
 	 * @param resource The name of the resource.

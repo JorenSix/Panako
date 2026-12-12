@@ -16,12 +16,14 @@
 
 - [x] 01-gradle — verify wrapper checksum, JDK 27 build, Java 11 bytecode, install and CI configuration.
 - [x] 02-dependencies — resolve runtime and test dependencies, verify native storage and audio on old and new JDKs.
-- [ ] 03-ffmpeg — modernize decoding and duration probing. Verify paths, clips, malformed input and fallback.
+- [x] 03-ffmpeg — modernize decoding and duration probing. Verify paths, clips, malformed input and fallback.
 - [ ] 04-tests — isolate state, exercise offline and real audio matching, CLI, storage and regressions across runtimes.
 - [ ] 05-docs — align README, CLI help, build scripts, agent instructions and API docs. Run examples and Javadoc.
 - [ ] Verify clean build, workflow, runtime matrix and final diff.
 
 ## Discovered
+
+- [ ] Align the Gradle test JVM with the jar module access flags. Both LMDB delete handlers read the store queue. Test actual removal and fix both.
 
 - [ ] Replace the failed panako.be test download path. Check available recordings and preserve recognition assertions.
 
@@ -40,3 +42,4 @@ Hosted Actions requires a remote run. Check the workflow locally without publish
 - Fixture audit verified 60 downloads from https://0110.be/releases/Panako/Panako-test-dataset/ and all 35 local matches. Docs audit identified stale defaults, CLI examples, output units and help.
 - Switched from the LMDB fork to upstream 0.9.4, SLF4J 2.0.20 and JUnit 5.14.5. TarsosDSP 2.5, JGaborator 0.7 and Reflections 0.10.2 remain the published stable versions in the configured repositories. JUnit 5 retains Java 11 support.
 - Java 11 and 27 queried the same LMDB indexes and agreed on track 11266 at 69.264 s (Olaf) and 69.883 s (Panako). JDK 27 warns about LMDB's internal Unsafe use. Disabling it causes an initialization error.
+- FFmpeg 9.1 passed four focused tests for literal paths, resampling, seeking, probe failure, corrupt input and monitoring boundaries. Query results matched the pre-change offsets and scores on both indexes.

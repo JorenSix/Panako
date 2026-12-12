@@ -58,8 +58,6 @@ import be.panako.strategy.Strategy;
 import be.panako.util.Config;
 import be.panako.util.Key;
 import be.panako.util.Trie;
-import be.tarsos.dsp.io.PipeDecoder;
-import be.tarsos.dsp.io.PipedAudioStream;
 
 /**
  * The main starting point for the application. Does some argument parsing and
@@ -101,17 +99,6 @@ public class Panako {
 		//for auto completion
 		applicationTrie = new Trie();
 		registerApplications();
-		
-		//decoder settings
-		String pipeEnvironment = Config.get(Key.DECODER_PIPE_ENVIRONMENT);
-		String pipeArgument = Config.get(Key.DECODER_PIPE_ENVIRONMENT_ARG);
-		String pipeCommand = Config.get(Key.DECODER_PIPE_COMMAND);
-		String pipeLogFile = Config.get(Key.DECODER_PIPE_LOG_FILE);
-		int pipeBuffer = Config.getInt(Key.DECODER_PIPE_BUFFER_SIZE);
-		
-		//initialize the decoder
-		PipeDecoder decoder = new PipeDecoder(pipeEnvironment, pipeArgument, pipeCommand, pipeLogFile, pipeBuffer);
-		PipedAudioStream.setDecoder(decoder);
 	}
 	
 	 /**
@@ -141,8 +128,8 @@ public class Panako {
 	private void startApplication(String[] arguments) {
 		String application = "config";
 		String[] applicationArguments = {};
+		arguments = filterAndSetConfigurationArguments(arguments);
 		if (arguments.length > 0) {
-			arguments = filterAndSetConfigurationArguments(arguments);
 			application = arguments[0];
 			applicationArguments = new String[arguments.length - 1];
 			for (int i = 1; i < arguments.length; i++) {
@@ -234,37 +221,22 @@ public class Panako {
 		app.run(applicationArguments);
 	}
 	
-	/**
-	 * Filters out the configuration parameters from a set of arguments and
-	 * sets the configuration to the configured value.
-	 * e.g. if <code>DB_NAME</code> is a configuration parameter the following
-	 * overrides the configured file settings:
-	 * <code>panako stats DB_NAME=blaat</code>
-	 * <p>In the value of the configured parameter no spaces are allowed.</p>
-	 * @param arguments the arguments to filter
-	 * @return a filtered set of arguments, with only real arguments..
-	 */
-	private String[] filterAndSetConfigurationArguments(String[] arguments){
-		ArrayList<String> filteredArguments = new ArrayList<String>();
-		//a set with all the configuration names
-		HashSet<String> keys = new HashSet<String>();
-		for(Key key : Key.values()){
+	// Split only on the first equals sign. FFmpeg and ffprobe options can contain more.
+	private String[] filterAndSetConfigurationArguments(String[] arguments) {
+		List<String> remaining = new ArrayList<>();
+		Set<String> keys = new HashSet<>();
+		for (Key key : Key.values()) {
 			keys.add(key.name());
 		}
-		//iterate all arguments
-		for(String argument:arguments){
-			//if the argument contains a = and the first part corresponds to 
-			//a value in the hashset
-			if(argument.contains("=") && keys.contains(argument.split("=")[0])){
-				String configurationKey = argument.split("=")[0];
-				String configurationValue = argument.split("=")[1];
-				Config.set(Key.valueOf(configurationKey),configurationValue);
-			}else{
-				//normal argument
-				filteredArguments.add(argument);
+		for (String argument : arguments) {
+			String[] pair = argument.split("=", 2);
+			if (pair.length == 2 && keys.contains(pair[0])) {
+				Config.set(Key.valueOf(pair[0]), pair[1]);
+			} else {
+				remaining.add(argument);
 			}
 		}
-		return filteredArguments.toArray (new String[filteredArguments.size ()]);
+		return remaining.toArray(new String[0]);
 	}
 
 	private boolean containsHelpArgument(String[] args){

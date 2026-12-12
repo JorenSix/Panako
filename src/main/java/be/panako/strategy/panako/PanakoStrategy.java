@@ -54,8 +54,6 @@ import be.panako.strategy.QueryResultHandler;
 import be.panako.strategy.Strategy;
 import be.panako.strategy.panako.storage.*;
 import be.panako.util.*;
-import be.tarsos.dsp.AudioDispatcher;
-import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
 import be.tarsos.dsp.util.PitchConverter;
 
 /**
@@ -225,16 +223,9 @@ public class PanakoStrategy extends Strategy {
 			size = Config.getInt(Key.PANAKO_AUDIO_BLOCK_SIZE);
 			overlap = Config.getInt(Key.PANAKO_AUDIO_BLOCK_OVERLAP);
 
-			AudioDispatcher d;
-
-			if(numberOfSeconds==MAX_TIME)
-				d = AudioDispatcherFactory.fromPipe(resource, samplerate, size, overlap,startTimeOffset);
-			else
-				d = AudioDispatcherFactory.fromPipe(resource, samplerate, size, overlap,startTimeOffset,numberOfSeconds);
-
 			PanakoEventPointProcessor eventPointProcessor = new PanakoEventPointProcessor(size);
-			d.addAudioProcessor(eventPointProcessor);
-			d.run();
+			AudioFileUtils.decode(resource, samplerate, size, overlap, startTimeOffset,
+					numberOfSeconds == MAX_TIME ? 0 : numberOfSeconds, eventPointProcessor);
 
 			return eventPointProcessor.getFingerprints();
 		}
@@ -496,17 +487,9 @@ public class PanakoStrategy extends Strategy {
 	}
 	
 	@Override
-	public void monitor(String query, int maxNumberOfReqults, Set<Integer> avoid, QueryResultHandler handler) {
-		int overlapInSeconds = Config.getInt(Key.MONITOR_OVERLAP); // 5
-		int stepSizeInSeconds = Config.getInt(Key.MONITOR_STEP_SIZE); //25
-		
-		float totalDuration = AudioFileUtils.audioFileDurationInSeconds(new File(query));
-		
-		//Steps: 0-25s ; 20-45s ; 40-65s ...
-		int actualStep = stepSizeInSeconds - overlapInSeconds;//20s
-		for(int t = 0 ; t + stepSizeInSeconds < totalDuration; t += actualStep ) {			
-			query(query,maxNumberOfReqults,avoid,handler,t,stepSizeInSeconds);
-		}
+	public void monitor(String query, int maxNumberOfResults, Set<Integer> avoid, QueryResultHandler handler) {
+		forEachWindow(query, (start, length) ->
+				query(query, maxNumberOfResults, avoid, handler, start, length));
 	}
 
 	@Override

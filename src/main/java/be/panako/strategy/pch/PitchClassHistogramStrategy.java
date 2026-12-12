@@ -43,12 +43,11 @@ import java.util.TreeMap;
 import be.panako.strategy.QueryResult;
 import be.panako.strategy.QueryResultHandler;
 import be.panako.strategy.Strategy;
+import be.panako.util.AudioFileUtils;
 import be.panako.util.Config;
 import be.panako.util.FileUtils;
 import be.panako.util.Key;
-import be.tarsos.dsp.AudioDispatcher;
 import be.tarsos.dsp.AudioEvent;
-import be.tarsos.dsp.io.jvm.AudioDispatcherFactory;
 import be.tarsos.dsp.pitch.PitchDetectionHandler;
 import be.tarsos.dsp.pitch.PitchDetectionResult;
 import be.tarsos.dsp.pitch.PitchProcessor;
@@ -94,7 +93,6 @@ public class PitchClassHistogramStrategy extends Strategy {
 		int step = Config.getInt(Key.PCH_SIZE);
 		int overlap = Config.getInt(Key.PCH_OVERLAP);
 		
-		AudioDispatcher d = AudioDispatcherFactory.fromPipe(resource, sampleRate,step,overlap);
 		PitchDetectionHandler handler;
 		handler = new PitchDetectionHandler() {
 			@Override
@@ -106,8 +104,7 @@ public class PitchClassHistogramStrategy extends Strategy {
 			}
 		};
 		
-		d.addAudioProcessor(new PitchProcessor(PitchEstimationAlgorithm.FFT_YIN,sampleRate, step, handler));
-		d.run();
+		AudioFileUtils.decode(resource, sampleRate, step, overlap, 0, 0, new PitchProcessor(PitchEstimationAlgorithm.FFT_YIN,sampleRate, step, handler));
 		
 		
 		for(float pitch  : pitchTrack){
