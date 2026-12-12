@@ -37,6 +37,11 @@ package be.panako.cli;
 import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.function.BiFunction;
 import java.util.logging.Logger;
 
 import be.panako.util.Config;
@@ -95,11 +100,38 @@ public abstract class Application {
      * @return True if this application needs the (key/value) storage, false otherwise.
      */
     public abstract boolean needsStorage();
-    
-    
-    
-    
-	
+
+	// Finish the parallel batch before propagating worker failures to the CLI.
+	static void runFiles(List<File> files, int workers, BiFunction<File, Integer, Runnable> task) {
+		if (workers == 1) {
+			for (int i = 0; i < files.size(); i++) task.apply(files.get(i), i + 1).run();
+			return;
+		}
+
+		ExecutorService pool = Executors.newFixedThreadPool(workers);
+		List<Future<?>> results = new ArrayList<>();
+		try {
+			for (int i = 0; i < files.size(); i++) {
+				results.add(pool.submit(task.apply(files.get(i), i + 1)));
+			}
+			IllegalStateException failure = null;
+			for (int i = 0; i < results.size(); i++) {
+				try {
+					results.get(i).get();
+				} catch (ExecutionException e) {
+					if (failure == null) failure = new IllegalStateException("File processing failed");
+					failure.addSuppressed(new IllegalStateException("Failed to process " + files.get(i), e.getCause()));
+				}
+			}
+			if (failure != null) throw failure;
+		} catch (InterruptedException e) {
+			Thread.currentThread().interrupt();
+			throw new IllegalStateException("Interrupted processing files", e);
+		} finally {
+			pool.shutdownNow();
+		}
+	}
+
 	/**
 	 * Returns a list of existing (checked) files in the argument list.
 	 * If a text (with txt extension) file is found its contents is read and each line in

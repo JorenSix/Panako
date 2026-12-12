@@ -16,7 +16,10 @@ import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 import java.util.logging.Logger;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -112,19 +115,28 @@ public final class AudioFileUtils {
         List<String> args = command(Key.AUDIO_DURATION_COMMAND, path, 0, 0, 0);
         try {
             Process probe = new ProcessBuilder(args).redirectError(ProcessBuilder.Redirect.DISCARD).start();
-            try (InputStream output = probe.getInputStream()) {
+            try {
                 probe.getOutputStream().close();
-                if (probe.waitFor(15, TimeUnit.SECONDS) && probe.exitValue() == 0) {
-                    float seconds = Float.parseFloat(new String(output.readAllBytes(), StandardCharsets.UTF_8));
-                    if (Float.isFinite(seconds) && seconds >= 0) return seconds;
-                }
+                // Drain stdout while the probe runs. One duration needs only a few bytes.
+                FutureTask<Float> duration = new FutureTask<>(() -> {
+                    try (InputStream output = probe.getInputStream()) {
+                        byte[] bytes = output.readNBytes(129);
+                        if (bytes.length > 128 || probe.waitFor() != 0) return Float.NaN;
+                        return Float.parseFloat(new String(bytes, StandardCharsets.UTF_8));
+                    }
+                });
+                Thread reader = new Thread(duration, "panako-duration");
+                reader.setDaemon(true);
+                reader.start();
+                float seconds = duration.get(15, TimeUnit.SECONDS);
+                if (Float.isFinite(seconds) && seconds >= 0) return seconds;
             } finally {
                 probe.destroyForcibly();
             }
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException("Interrupted probing " + path, e);
-        } catch (IOException | NumberFormatException e) {
+        } catch (IOException | ExecutionException | TimeoutException e) {
             LOG.fine(e.toString());
         }
         LOG.warning("Duration probe failed, decoding " + path);

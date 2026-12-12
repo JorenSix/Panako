@@ -20,8 +20,10 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -96,5 +98,43 @@ class AudioFileUtilsTest extends OlafStrategy {
             Config.set(Key.MONITOR_OVERLAP, invalid);
             assertThrows(IllegalArgumentException.class, () -> forEachWindow(path, (s, n) -> fail()));
         }
+    }
+
+    @Test
+    void oversizedProbeOutputFallsBackWithoutFillingThePipe() throws IOException {
+        File file = audio();
+        Path noise = Files.writeString(temp.resolve("output.txt"), "x".repeat(2_000_000));
+        Config.set(Key.AUDIO_DURATION_COMMAND, "cat \"" + noise + "\"");
+        assertTimeoutPreemptively(Duration.ofSeconds(5),
+                () -> assertEquals(3, AudioFileUtils.audioFileDurationInSeconds(file), 0.001));
+    }
+
+    @Test
+    void nonzeroExitInvalidatesPartialOutput() throws IOException {
+        File file = audio();
+        Config.set(Key.AUDIO_DURATION_COMMAND, "sh -c 'echo 42; exit 1'");
+        assertEquals(3, AudioFileUtils.audioFileDurationInSeconds(file), 0.001);
+        Config.set(Key.DECODER_PIPE_COMMAND, "sh -c 'printf abcd; exit 7'");
+        UncheckedIOException error = assertThrows(UncheckedIOException.class,
+                () -> AudioFileUtils.audioFileDurationInSeconds(file));
+        assertTrue(error.getCause().getMessage().contains("status 7"));
+    }
+
+    @Test
+    void processorFailureStopsTheDecoder() throws Exception {
+        Path pid = temp.resolve("decoder.pid");
+        Path script = Files.writeString(temp.resolve("decoder.sh"),
+                "echo $$ > \"$1\"\nprintf '12345678'\nexec sleep 20\n");
+        Config.set(Key.DECODER_PIPE_COMMAND, "sh \"" + script + "\" %resource%");
+        IllegalStateException failure = new IllegalStateException("stop processing");
+        AudioProcessor processor = new AudioProcessor() {
+            public boolean process(AudioEvent event) { throw failure; }
+            public void processingFinished() {}
+        };
+        assertTimeoutPreemptively(Duration.ofSeconds(5), () ->
+                assertSame(failure, assertThrows(IllegalStateException.class, () ->
+                        AudioFileUtils.decode(pid.toString(), 8000, 4, 0, 0, 0, processor))));
+        var child = ProcessHandle.of(Long.parseLong(Files.readString(pid).trim()));
+        if (child.isPresent()) child.get().onExit().get(5, TimeUnit.SECONDS);
     }
 }

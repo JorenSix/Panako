@@ -79,3 +79,17 @@ Audit both LMDB implementations. Keep native loading and the on-disk format unch
 - Both strategies now clear their named databases transactionally and filter cache entries by resource filename. Each worker drains only its own queues. LMDB failures propagate and cursors close on exceptions.
 - Full offline dataset builds passed on Java 11 and 27 with 24 tests each, no skips and no failures. The Java 27 CLI matched the benchmark fingerprints and normalized rows across all 75 queries. Diff checks passed.
 - LMDBJava 0.9.4 still emits a Java 27 Unsafe warning. Native library loading and storage formats are unchanged. Cache changes and LMDB transactions remain separate operations.
+
+## 10-ffmpeg
+
+Audit decoder and probe subprocesses without changing audio settings, native loading or storage. Existing stop rules apply.
+
+- [x] Inspect lifecycle and reproduce failures with bounded local tests.
+- [x] Fix confirmed defects and verify error paths and successful decoding.
+- [x] Run dataset builds on Java 11 and 27, compare normalized results and review the diff.
+
+### Discovered
+- All four parallel CLI commands discarded worker exceptions. Five packaged CLI cases returned success for failed decoding, including a mixed batch. A verbose probe exceeded the five-second regression bound because the parent waited before reading its pipe.
+- Drain up to 129 probe bytes while the process runs. Fall back to decoded PCM for more than 128 bytes, invalid output, nonzero status or timeout. Verified partial output failure and child termination after a processor exception.
+- Parallel commands now wait for submitted tasks and surface failures. Single-worker execution still stops at the first error. Updated the README.
+- Both offline dataset builds passed 32 tests without skips on Java 11 and 27. The Java 27 jar matched all 75 normalized result rows and fingerprint counts from the benchmark. Diff checks passed.

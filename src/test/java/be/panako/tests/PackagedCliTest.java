@@ -24,6 +24,10 @@ class PackagedCliTest {
     @TempDir Path home;
 
     private String run(String... args) throws Exception {
+        return runExpecting(true, args);
+    }
+
+    private String runExpecting(boolean success, String... args) throws Exception {
         Path out = home.resolve("stdout");
         Path err = home.resolve("stderr");
         List<String> command = new ArrayList<>(List.of(
@@ -35,7 +39,14 @@ class PackagedCliTest {
                 .redirectOutput(out.toFile()).redirectError(err.toFile()).start();
         try {
             assertTrue(child.waitFor(60, TimeUnit.SECONDS), command.toString());
-            assertEquals(0, child.exitValue(), Files.readString(err));
+            String errors = Files.readString(err);
+            if (success) {
+                assertEquals(0, child.exitValue(), errors);
+            } else {
+                assertNotEquals(0, child.exitValue(), command.toString());
+                assertTrue(errors.contains("Could not decode"), errors);
+                assertTrue(errors.contains("404.wav"), errors);
+            }
             return Files.readString(out).trim();
         } finally {
             child.destroyForcibly();
@@ -146,5 +157,27 @@ class PackagedCliTest {
                 () -> assertEquals("null", query(strategy, excerpt)[6]),
                 () -> assertFalse(run(strategy, "store", ref).contains("already stored")));
         assertEquals("314", query(strategy, excerpt)[6]);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"store", "query", "monitor", "delete"})
+    void workerDecodeFailureReachesCli(String command) throws Exception {
+        Path broken = home.resolve("404.wav");
+        if (command.equals("delete")) {
+            byte[] pcm = new byte[10 * 32000];
+            new Random(1357).nextBytes(pcm);
+            run("OLAF_CACHE_TO_FILE=FALSE", "store", wave("404.wav", pcm, 0, pcm.length));
+        }
+        Files.writeString(broken, "invalid audio");
+        runExpecting(false, "AVAILABLE_PROCESSORS=2", "OLAF_USE_CACHED_PRINTS=FALSE",
+                command, broken.toString());
+    }
+
+    @Test
+    void mixedBatchFinishesValidFilesAndReportsFailure() throws Exception {
+        String bad = Files.writeString(home.resolve("404.wav"), "invalid audio").toString();
+        String good = wave("314.wav", new byte[96000], 0, 96000);
+        String output = runExpecting(false, "AVAILABLE_PROCESSORS=2", "store", bad, good);
+        assertTrue(output.contains("2; 2; 314.wav"), output);
     }
 }

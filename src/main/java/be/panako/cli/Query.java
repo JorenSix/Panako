@@ -39,8 +39,6 @@ package be.panako.cli;
 import java.io.File;
 import java.util.HashSet;
 import java.util.List;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.logging.Logger;
 
 import be.panako.strategy.QueryResult;
@@ -67,29 +65,8 @@ class Query extends Application{
 		
 		Panako.printQueryResultHeader();
 		
-		if(hasArgument("debug", args) || processors==1){
-			int taskNumber = 1;
-			for(File file: files){
-				new QueryTask(file.getAbsolutePath(),taskNumber,files.size()).run();
-				taskNumber++;
-			}
-		}else{
-			ExecutorService executor = Executors.newFixedThreadPool(processors);
-			int taskNumber = 1;
-			for(File file: files){
-				executor.submit(new QueryTask(file.getAbsolutePath(),taskNumber,files.size()));
-				taskNumber++;
-			}
-			executor.shutdown();
-			try {
-				//wait for tasks to finish
-				executor.awaitTermination(300, java.util.concurrent.TimeUnit.DAYS);
-				System.exit(0);
-			} catch (InterruptedException e1) {
-				//Thread was interrupted
-				LOG.severe("Did not finish all tasks, thread was interrupted!");
-			}
-		}
+		runFiles(files, hasArgument("debug", args) ? 1 : processors,
+				(file, number) -> new QueryTask(file.getAbsolutePath(), number, files.size()));
 	}
 
 	@Override

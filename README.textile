@@ -97,6 +97,8 @@ panako store STRATEGY=PANAKO album/*.wav
 
 A text list contains one file path per line. Relative paths are resolved from the working directory. @store@ skips identifiers already indexed by default.
 
+When a file fails to decode, parallel @store@, @query@, @monitor@ and @delete@ commands finish the other files, report the failure on stderr and exit with a nonzero status. Successful changes remain in the index. With @AVAILABLE_PROCESSORS=1@ the command stops at the first decoding failure.
+
 h3(#delete). Remove fingerprints
 
 Run @panako delete audio.mp3@ with the same strategy and fingerprint settings used when storing the recording. Keep the original file available. Deletion removes the indexed fingerprints, metadata and associated files in the active cache.
@@ -135,7 +137,7 @@ panako config "OLAF_CACHE_FOLDER=/tmp/fingerprint cache"
 
 When evaluating changes to extraction settings, use a fresh database and cache. Set @OLAF_USE_CACHED_PRINTS=FALSE@ and @OLAF_CACHE_TO_FILE=FALSE@ to bypass cached prints and disable cache writes. The Panako equivalents use the @PANAKO_@ prefix.
 
-Panako starts FFmpeg and ffprobe directly. @DECODER_PIPE_COMMAND@ must emit mono signed 16-bit little-endian PCM on stdout. Its placeholders are @%resource%@, @%sample_rate%@, @%channels%@, @%input_seeking%@ and @%number_of_seconds%@. The last expands to a duration option for a bounded clip. @AUDIO_DURATION_COMMAND@ should print seconds for @%resource%@. If probing fails, Panako measures the decoded audio. Quote individual template arguments that contain spaces. Shell pipelines, redirection and variable expansion are unsupported. Older @DECODER_PIPE_ENVIRONMENT@, @DECODER_PIPE_ENVIRONMENT_ARG@ and @DECODER_PIPE_LOG_FILE@ settings are ignored. Remove old command overrides to adopt the current defaults.
+Panako starts FFmpeg and ffprobe directly. @DECODER_PIPE_COMMAND@ must emit mono signed 16-bit little-endian PCM on stdout. Its placeholders are @%resource%@, @%sample_rate%@, @%channels%@, @%input_seeking%@ and @%number_of_seconds%@. The last expands to a duration option for a bounded clip. @AUDIO_DURATION_COMMAND@ should print seconds for @%resource%@. If the probe fails, takes longer than 15 seconds or prints more than 128 bytes, Panako measures the decoded audio. Quote individual template arguments that contain spaces. Shell pipelines, redirection and variable expansion are unsupported. Older @DECODER_PIPE_ENVIRONMENT@, @DECODER_PIPE_ENVIRONMENT_ARG@ and @DECODER_PIPE_LOG_FILE@ settings are ignored. Remove old command overrides to adopt the current defaults.
 
 h3(#resolve). Resolve identifiers and inspect metadata
 
