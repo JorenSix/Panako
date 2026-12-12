@@ -38,8 +38,11 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.Writer;
 import java.util.*;
 import java.util.logging.Logger;
+
+import com.google.gson.stream.JsonWriter;
 
 import be.panako.strategy.QueryResult;
 import be.panako.strategy.QueryResultHandler;
@@ -216,30 +219,46 @@ public class OlafStrategy extends Strategy {
 			}
 		} //else no cached prints are found
 
-		int samplerate, size, overlap;
-		samplerate = Config.getInt(Key.OLAF_SAMPLE_RATE);
-		size = Config.getInt(Key.OLAF_SIZE);
-		overlap = size - Config.getInt(Key.OLAF_STEP_SIZE);
-		
-		OlafEventPointProcessor eventPointProcessor = new OlafEventPointProcessor(size);
-		AudioFileUtils.decode(resource, samplerate, size, overlap, startTimeOffset,
-				numberOfSeconds == MAX_TIME ? 0 : numberOfSeconds, eventPointProcessor);
-		
-		return eventPointProcessor.getFingerprints();
+		return extract(resource, startTimeOffset, numberOfSeconds).getFingerprints();
 	}
 
-	private List<OlafEventPoint> toEventpoints(String resource){
-		int samplerate, size, overlap;
-		samplerate = Config.getInt(Key.OLAF_SAMPLE_RATE);
-		size = Config.getInt(Key.OLAF_SIZE);
-		overlap = size - Config.getInt(Key.OLAF_STEP_SIZE);
-
-		OlafEventPointProcessor eventPointProcessor = new OlafEventPointProcessor(size);
-		AudioFileUtils.decode(resource, samplerate, size, overlap, 0, 0, eventPointProcessor);
-
-		return eventPointProcessor.getEventPoints();
+	private OlafEventPointProcessor extract(String resource, double start, double length) {
+		int rate = Config.getInt(Key.OLAF_SAMPLE_RATE);
+		int size = Config.getInt(Key.OLAF_SIZE);
+		int overlap = size - Config.getInt(Key.OLAF_STEP_SIZE);
+		OlafEventPointProcessor processor = new OlafEventPointProcessor(size);
+		AudioFileUtils.decode(resource, rate, size, overlap, start, length == MAX_TIME ? 0 : length, processor);
+		return processor;
 	}
-	
+
+	@Override
+	public void writeJson(String path, Writer output) throws IOException {
+		OlafEventPointProcessor processor = extract(path, 0, MAX_TIME);
+		JsonWriter json = new JsonWriter(output);
+		json.beginObject().name("path").value(path);
+		json.name("eventPoints").beginArray();
+		for (OlafEventPoint point : processor.getEventPoints()) {
+			json.beginObject();
+			json.name("t").value(point.t);
+			json.name("f").value(point.f);
+			json.name("m").value(point.m);
+			json.name("timeSeconds").value(blocksToSeconds(point.t));
+			json.name("frequencyHz").value(binToHz(point.f));
+			json.endObject();
+		}
+		json.endArray();
+		json.name("fingerprints").beginArray();
+		for (OlafFingerprint fp : processor.getFingerprints()) {
+			json.beginObject();
+			json.name("t1").value(fp.t1).name("f1").value(fp.f1).name("m1").value(fp.m1);
+			json.name("t2").value(fp.t2).name("f2").value(fp.f2).name("m2").value(fp.m2);
+			json.name("t3").value(fp.t3).name("f3").value(fp.f3).name("m3").value(fp.m3);
+			json.name("hash").value(fp.hash());
+			json.endObject();
+		}
+		json.endArray().endObject();
+	}
+
 	private float blocksToSeconds(int t) {		
 		return t * (Config.getInt(Key.OLAF_STEP_SIZE)/(float) Config.getInt(Key.OLAF_SAMPLE_RATE));
 	}
@@ -667,7 +686,7 @@ public class OlafStrategy extends Strategy {
 
 	public void print(String path, boolean sonicVisualizerOutput, boolean printOnlyEPs) {
 		if(printOnlyEPs) {
-			List<OlafEventPoint> eventPoints = toEventpoints(path);
+			List<OlafEventPoint> eventPoints = extract(path, 0, MAX_TIME).getEventPoints();
 
 			System.out.println("Time (step), Frequency (bin), Magnitude, Time (s), Frequency (Hz)");
 			for(OlafEventPoint ep : eventPoints){

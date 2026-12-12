@@ -37,6 +37,10 @@
 package be.panako.strategy;
 
 import java.io.File;
+import java.io.IOException;
+import java.io.StringWriter;
+import java.io.UncheckedIOException;
+import java.io.Writer;
 import java.util.Set;
 import java.util.function.BiConsumer;
 import be.panako.util.AudioFileUtils;
@@ -173,6 +177,31 @@ public abstract class Strategy {
 	 * @param printOnlyEPs print only Olaf event points
 	 */
 	public abstract void print(String path, boolean sonicVisualizerOutput, boolean printOnlyEPs);
+
+	/**
+	 * Export a recording without using the index.
+	 * @param path audio path
+	 * @return fingerprint JSON
+	 */
+	public String toJson(String path) {
+		StringWriter output = new StringWriter();
+		try {
+			writeJson(path, output);
+		} catch (IOException e) {
+			throw new UncheckedIOException(e);
+		}
+		return output.toString();
+	}
+
+	/**
+	 * Stream one recording as JSON.
+	 * @param path audio path
+	 * @param output caller-owned writer
+	 * @throws IOException on write failure
+	 */
+	public void writeJson(String path, Writer output) throws IOException {
+		throw new UnsupportedOperationException("JSON export requires STRATEGY=OLAF or STRATEGY=PANAKO");
+	}
 
 	/** Remove all entries from the active storage. */
 	public abstract void clear();

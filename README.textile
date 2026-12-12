@@ -18,6 +18,7 @@ h2. Overview
 ## "Store Fingerprints":#store
 ## "Query for Matches":#query
 ## "Monitor a long file":#monitor
+## "Export fingerprints as JSON":#json
 ## "Print Storage Statistics":#stats
 ## "Print Configuration":#configuration
 
@@ -119,6 +120,18 @@ panako monitor MONITOR_STEP_SIZE=15 MONITOR_OVERLAP=3 recording.mp3
 
 By default, Panako queries each complete 25-second window with 5 seconds of overlap. Windows start at 0, 20, 40 seconds and so on. The overlap must be nonnegative and smaller than the window length. A file shorter than one window produces no result rows. Use @query@ for short excerpts. Calling @monitor@ without a file shows help.
 
+h3(#json). Export fingerprints as JSON
+
+bc. panako toJson 11266.mp3 > fingerprints.json
+panako STRATEGY=PANAKO toJson first.wav second.wav > batch.json
+panako toJson --base64 11266.mp3 > fingerprints.b64
+
+@toJson@ extracts fresh fingerprints without opening the index or using cached prints. One recording produces a JSON object with its absolute @path@ and @fingerprints@. Multiple recordings produce one array in input order. Each fingerprint contains @hash@ and three points with time in steps (@t1@ to @t3@), frequency in bins (@f1@ to @f3@) and magnitude (@m1@ to @m3@). Olaf also exports @eventPoints@ with @timeSeconds@ and @frequencyHz@.
+
+@--base64@ (or @-b64@) compresses the entire UTF-8 document with zlib and encodes it in Base64. Decode it in Python with the following command.
+
+bc. python3 -c 'import base64, sys, zlib; sys.stdout.buffer.write(zlib.decompress(base64.b64decode(sys.stdin.read())))' < fingerprints.b64
+
 h3(#stats). Print storage statistics
 
 bc. panako stats
@@ -194,7 +207,7 @@ The 13 semicolon-separated fields describe the following values.
 
 h3(#api). Calling Panako from Java
 
-Use the executable jar on the classpath or the library jar with its runtime dependencies. Configure the strategy before the first @Strategy.getInstance()@ call. The instance is shared for the lifetime of the JVM.
+Use the executable jar on the classpath or the library jar with its runtime dependencies. Configure the strategy before the first @Strategy.getInstance()@ call. The instance is shared for the lifetime of the JVM. With Olaf or Panako, @strategy.toJson(path)@ returns a JSON string and @strategy.writeJson(path, writer)@ streams it to a caller-owned writer.
 
 bc. import be.panako.strategy.*;
 import be.panako.util.Config;
