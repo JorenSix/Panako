@@ -53,6 +53,24 @@ class PackagedCliTest {
         }
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"OLAF", "PANAKO"})
+    void statsReportsActualDatabaseSize(String name) throws Exception {
+        String strategy = "STRATEGY=" + name;
+        String stats = run(strategy, "stats");
+        Path data = home.resolve(".panako/dbs/" + name.toLowerCase(java.util.Locale.ROOT) + "_db/data.mdb");
+        long bytes = Files.size(data);
+        assertTrue(bytes > 0);
+        assertTrue(stats.contains("(" + bytes + " bytes)"), stats);
+
+        Path custom = home.resolve("custom index");
+        String folder = name + "_LMDB_FOLDER=" + custom;
+        String ref = wave("314.wav", new byte[96000], 0, 96000);
+        run(strategy, folder, "store", ref);
+        stats = run(strategy, folder, "stats");
+        assertTrue(stats.contains("(" + Files.size(custom.resolve("data.mdb")) + " bytes)"), stats);
+    }
+
     @Test
     void versionHelpAndOverrides() throws Exception {
         assertTrue(run("--version").contains("Version: "));

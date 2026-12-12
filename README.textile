@@ -124,7 +124,7 @@ h3(#stats). Print storage statistics
 bc. panako stats
 panako stats 20
 
-The first command prints once. The second repeats every 20 seconds until interrupted.
+The first command prints once. The second repeats every 20 seconds until interrupted. For LMDB, the file size is the length of @data.mdb@ in MiB and bytes. LMDB can reuse freed pages, so deleting recordings may leave the file size unchanged.
 
 h3(#configuration). Configure Panako
 
