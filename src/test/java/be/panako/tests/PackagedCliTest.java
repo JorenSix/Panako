@@ -88,6 +88,26 @@ class PackagedCliTest {
     }
 
     @Test
+    void wholeFileWithRepeatedHashesMatchesAcrossItsDuration() throws Exception {
+        // At 16 kHz, start with 12.288 s of noise and repeat a 4.096 s block 24 times.
+        int block = 65536 * 2;
+        byte[] pcm = new byte[27 * block];
+        new Random(1357).nextBytes(pcm);
+        for (int i = 4; i < 27; i++) {
+            System.arraycopy(pcm, 3 * block, pcm, i * block, block);
+        }
+        String ref = wave("777.wav", pcm, 0, pcm.length);
+        String excerpt = wave("excerpt.wav", pcm, 0, 12 * 32000);
+        String strategy = "STRATEGY=PANAKO";
+        run(strategy, "PANAKO_CACHE_TO_FILE=FALSE", "store", ref);
+        assertEquals("777", query(strategy, excerpt)[6]);
+        String[] result = query(strategy, ref);
+        assertEquals("777", result[6]);
+        assertTrue(Double.parseDouble(result[4]) - Double.parseDouble(result[3]) > 100);
+        assertTrue(Double.parseDouble(result[12]) > 0.9);
+    }
+
+    @Test
     void sameUsesMemoryEvenWithPanakoConfigured() throws Exception {
         byte[] pcm = new byte[10 * 32000];
         new Random(1357).nextBytes(pcm);
