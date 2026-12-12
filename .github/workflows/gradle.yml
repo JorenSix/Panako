@@ -34,6 +34,6 @@ jobs:
       - name: Install audio tools
         run: sudo apt-get update && sudo apt-get install -y ffmpeg
       - name: Build on JDK 27 and test on Java ${{ matrix.java }}
-        run: ./gradlew build -PtestJava=${{ matrix.java }} -Porg.gradle.java.installations.fromEnv=RUNTIME_HOME
+        run: ./gradlew build -PtestJava=${{ matrix.java }} -Dorg.gradle.java.installations.fromEnv=RUNTIME_HOME
       - name: Check packaged CLI
         run: '"$RUNTIME_HOME/bin/java" -jar build/libs/*-all.jar --version'

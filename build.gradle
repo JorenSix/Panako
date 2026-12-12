@@ -17,7 +17,7 @@ repositories {
     maven {
         name = "TarsosDSP repository"
         url = "https://mvn.0110.be/releases"
-        content { includeGroupByRegex "be[.].*|org[.]mlmdbjava" }
+        content { includeGroup 'be.tarsos.dsp'; includeGroup 'be.ugent.jgaborator' }
     }
 }
 
@@ -28,14 +28,15 @@ java {
 
 dependencies {
     implementation 'org.reflections:reflections:0.10.2'
-    implementation 'org.slf4j:slf4j-simple:1.7.36'
+    runtimeOnly 'org.slf4j:slf4j-simple:2.0.20'
 
-    implementation "org.mlmdbjava:lmdbjava:0.9.1"
+    implementation 'org.lmdbjava:lmdbjava:0.9.4'
     implementation 'be.tarsos.dsp:core:2.5'
     implementation 'be.tarsos.dsp:jvm:2.5'
     implementation 'be.ugent.jgaborator:jgaborator:0.7'
 
-    testImplementation 'org.junit.jupiter:junit-jupiter:5.8.1'
+    testImplementation platform('org.junit:junit-bom:5.14.5')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 
